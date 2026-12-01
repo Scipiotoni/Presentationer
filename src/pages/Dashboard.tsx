@@ -68,7 +68,7 @@ export function Dashboard() {
   return (
     <div className="dash">
       <aside className="dash-side">
-        <div className="row" style={{ padding: '4px 8px 14px', fontWeight: 800, fontSize: 16 }}><span className="logo-mark">P</span> Presentationer</div>
+        <div className="row" style={{ padding: '4px 8px 14px', fontWeight: 800, fontSize: 16 }}><span className="logo-mark">V</span> Vela Studio</div>
         <MenuButton className="btn grad block" items={[
           ...DESIGN_PRESETS.slice(0, 12).map((p) => ({ label: `${p.label}`, hint: `${p.width}×${p.height}`, onClick: () => create(p.width, p.height, p.kind, p.label) })),
           { sep: true },

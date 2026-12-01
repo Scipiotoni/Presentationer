@@ -109,7 +109,7 @@ export async function exportPdf(design: Design, pages: Page[], title: string, sc
 }
 
 export function exportJson(design: Design, title: string) {
-  downloadBlob(new Blob([JSON.stringify({ format: 'presentationer', version: 1, title, design }, null, 2)], { type: 'application/json' }), `${safeFilename(title)}.presentationer.json`);
+  downloadBlob(new Blob([JSON.stringify({ format: 'presentationer', version: 1, title, design }, null, 2)], { type: 'application/json' }), `${safeFilename(title)}.vela.json`);
 }
 
 // ─────────── video ───────────

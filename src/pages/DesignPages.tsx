@@ -46,7 +46,7 @@ export function EditorPage() {
         const readOnly = r.design.role === 'view' || r.design.role === 'comment';
         useEditor.getState().load({ designId: r.design.id, title: r.design.title, role: r.design.role, design, version: r.design.version, readOnly });
         useApp.getState().loadBrand();
-        document.title = `${r.design.title} · Presentationer`;
+        document.title = `${r.design.title} · Vela Studio`;
         setReady(true);
       })
       .catch((e: ApiError) => setError({ msg: e.status === 404 ? 'Design not found' : e.status === 401 || e.status === 403 ? 'You need access to open this design' : e.message, login: !useApp.getState().user }));
@@ -93,7 +93,7 @@ export function SharePage({ embed = false }: { embed?: boolean }) {
         ensureDesignFonts(design);
         setData({ ...r, content: design });
         setNeedsPw(false);
-        document.title = `${r.design.title} · Presentationer`;
+        document.title = `${r.design.title} · Vela Studio`;
       })
       .catch((e: ApiError) => {
         if (e.data?.needsPassword) {
@@ -177,7 +177,7 @@ function Viewer({ design, summary, link, token }: { design: Design; summary: Des
   return (
     <div className="viewer" style={{ height: '100vh' }}>
       <div className="viewer-top">
-        <Link to="/" className="logo-mark" style={{ textDecoration: 'none' }}>P</Link>
+        <Link to="/" className="logo-mark" style={{ textDecoration: 'none' }}>V</Link>
         <div style={{ minWidth: 0 }}>
           <b style={{ display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{summary.title}</b>
           <span className="small muted">by {summary.ownerName ?? 'someone'}</span>

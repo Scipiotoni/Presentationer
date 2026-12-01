@@ -24,7 +24,7 @@ export function Landing() {
   return (
     <div className="landing">
       <nav className="landing-nav">
-        <span className="row" style={{ fontWeight: 800, fontSize: 18 }}><span className="logo-mark">P</span> Presentationer</span>
+        <span className="row" style={{ fontWeight: 800, fontSize: 18 }}><span className="logo-mark">V</span> Vela Studio</span>
         <div className="spacer" />
         <Link to="/login" className="btn ghost" style={{ color: '#fff' }}>Log in</Link>
         <Link to="/signup" className="btn grad">Start designing free</Link>

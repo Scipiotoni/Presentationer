@@ -141,7 +141,7 @@ async function safeFetch(rawUrl, maxBytes = 30 * 1024 * 1024) {
   try {
     let r;
     for (let hop = 0; hop < 5; hop++) {
-      r = await fetch(u, { signal: ctrl.signal, redirect: 'manual', headers: { 'User-Agent': 'Presentationer/1.0 (+asset import)' } });
+      r = await fetch(u, { signal: ctrl.signal, redirect: 'manual', headers: { 'User-Agent': 'VelaStudio/1.0 (+asset import)' } });
       if (r.status >= 300 && r.status < 400 && r.headers.get('location')) {
         u = await assertPublicUrl(new URL(r.headers.get('location'), u).toString());
         continue;

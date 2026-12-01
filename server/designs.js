@@ -307,7 +307,7 @@ designsRouter.post('/:id/collaborators', requireUser, h(async (req, res) => {
   if (!COLLAB_ROLES.includes(crole)) throw bad('Unknown role');
   if (crole === 'edit' && role !== 'owner' && rank(role) < rank('edit')) throw forbidden();
   const u = one('SELECT id, name, email, color FROM users WHERE email = ?', email);
-  if (!u) throw bad('No Presentationer account uses that email yet. Send them a share link instead.');
+  if (!u) throw bad('No Vela Studio account uses that email yet. Send them a share link instead.');
   if (u.id === design.owner_id) throw bad('That person already owns this design');
   run(`INSERT INTO collaborators (design_id, user_id, role, created_at) VALUES (?,?,?,?)
     ON CONFLICT(design_id, user_id) DO UPDATE SET role = excluded.role`, design.id, u.id, crole, now());

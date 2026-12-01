@@ -498,7 +498,7 @@ function animatedIntro(): Design {
   const title = add(p, tx('HELLO\nWORLD', 0, 330, 1920, { fontFamily: 'Unbounded', fontSize: 190, fontWeight: 800, color: '#ffffff', align: 'center', lineHeight: 1 }));
   title.timing = { start: 2600, end: null };
   p.anims.push(newAnimation(title.id, { kind: 'entrance', effect: 'blur', duration: 800, easing: 'easeOut', textMode: 'letter', stagger: 40, delay: 2700, start: 'afterPrevious' }));
-  const sub = add(p, tx('Made with Presentationer', 0, 790, 1920, { fontFamily: 'Inter', fontSize: 44, color: '#e0f2fe', align: 'center', letterSpacing: 10 }));
+  const sub = add(p, tx('Made with Vela Studio', 0, 790, 1920, { fontFamily: 'Inter', fontSize: 44, color: '#e0f2fe', align: 'center', letterSpacing: 10 }));
   p.anims.push(newAnimation(sub.id, { kind: 'entrance', effect: 'rise', duration: 800, easing: 'easeOutQuart', delay: 3500, start: 'withPrevious' }));
   const orbit = add(p, ic('star', 900, 160, 80, '#fde047'));
   orbit.timing = { start: 3000, end: null };

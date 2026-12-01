@@ -10,7 +10,7 @@ import { Toasts, Spinner } from './ui/ui';
 
 function Home() {
   const user = useApp((s) => s.user);
-  useEffect(() => { document.title = 'Presentationer — design & animate for free'; }, []);
+  useEffect(() => { document.title = 'Vela Studio — design & animate for free'; }, []);
   return user ? <Dashboard /> : <Landing />;
 }
 

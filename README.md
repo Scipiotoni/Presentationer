@@ -1,4 +1,4 @@
-# Presentationer
+# Vela Studio
 
 A free, self-hostable design and presentation studio. It combines Canva-style design (templates, drag and drop, a big free asset library) with PowerPoint-style presenting (click builds, transitions, Morph, presenter view) and After Effects-style animation (keyframes, motion paths, easing curves). It also has accounts, cloud saving, real-time collaboration and share links.
 
@@ -31,11 +31,11 @@ The app is then served on **http://localhost:8787** (override with `PORT`).
 ### Docker
 
 ```bash
-docker build -t presentationer .
+docker build -t vela-studio .
 ```
 
 ```bash
-docker run -p 8787:8787 -v presentationer-data:/app/data presentationer
+docker run -p 8787:8787 -v vela-studio-data:/app/data vela-studio
 ```
 
 ### Configuration

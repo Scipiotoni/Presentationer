@@ -201,7 +201,7 @@ assetsRouter.get('/photos/search', h(async (req, res) => {
   try {
     const r = await fetch(`https://api.openverse.org/v1/images/?q=${encodeURIComponent(q)}&page=${page}&page_size=30&license_type=all-cc`, {
       signal: ctrl.signal,
-      headers: { 'User-Agent': 'Presentationer/1.0' },
+      headers: { 'User-Agent': 'VelaStudio/1.0' },
     });
     if (!r.ok) throw new Error('openverse ' + r.status);
     const j = await r.json();

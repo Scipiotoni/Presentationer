@@ -30,7 +30,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
   return (
     <div className="auth-wrap">
       <div className="auth-art">
-        <Link to="/" className="row" style={{ color: '#fff', textDecoration: 'none', fontWeight: 800, fontSize: 18 }}><span className="logo-mark">P</span> Presentationer</Link>
+        <Link to="/" className="row" style={{ color: '#fff', textDecoration: 'none', fontWeight: 800, fontSize: 18 }}><span className="logo-mark">V</span> Vela Studio</Link>
         <div>
           <h1 style={{ fontSize: 44, lineHeight: 1.1, margin: '0 0 16px', letterSpacing: '-.02em' }}>Design anything.<br />Animate everything.</h1>
           <p style={{ color: '#c7c3e8', fontSize: 17, lineHeight: 1.6, maxWidth: 440 }}>Presentations, social posts, videos and prints — with keyframes, motion paths, morph transitions and 50,000+ free assets. Free forever.</p>

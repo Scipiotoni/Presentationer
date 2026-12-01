@@ -80,7 +80,7 @@ app.use((err, req, res, _next) => {
 });
 
 const server = app.listen(PORT, () => {
-  console.log(`Presentationer server listening on http://localhost:${PORT}${persist.enabled ? ' (durable backup: on)' : ''}`);
+  console.log(`Vela Studio server listening on http://localhost:${PORT}${persist.enabled ? ' (durable backup: on)' : ''}`);
 });
 
 // Keep free-tier hosts awake so the app always opens instantly (Render sets RENDER_EXTERNAL_URL).

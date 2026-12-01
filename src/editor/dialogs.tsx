@@ -134,7 +134,7 @@ export function ShareDialog({ onClose }: { onClose: () => void }) {
           })}
           <div className="label" style={{ marginTop: 16 }}>People</div>
           <div className="row" style={{ marginBottom: 8 }}>
-            <input className="input" placeholder="Email of a Presentationer user" value={email} onChange={(e) => setEmail(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && invite()} />
+            <input className="input" placeholder="Email of a Vela Studio user" value={email} onChange={(e) => setEmail(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && invite()} />
             <select className="select" style={{ width: 110 }} value={inviteRole} onChange={(e) => setInviteRole(e.target.value)}>
               <option value="edit">Can edit</option><option value="comment">Can comment</option><option value="view">Can view</option>
             </select>

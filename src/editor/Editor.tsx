@@ -59,13 +59,13 @@ function TopBar({ onPresent, onShare, onExport, onHistory, onShortcuts, onCommen
       st.replaceDesign(d, { history: true, markDirty: true });
       toast('Design imported (undo to revert)');
     } catch {
-      toast('That file is not a Presentationer project', 'error');
+      toast('That file is not a Vela Studio project', 'error');
     }
   };
 
   return (
     <header className="topbar">
-      <Link to="/" className="logo" title="Home"><span className="logo-mark">P</span></Link>
+      <Link to="/" className="logo" title="Home"><span className="logo-mark">V</span></Link>
       <MenuButton className="btn ghost" items={() => [
         { label: 'Home', icon: <Home size={15} />, onClick: () => nav('/') },
         { label: 'New design', icon: <FilePlus size={15} />, onClick: async () => { const { design } = await Designs.create('Untitled design', newDesign(st.design.width, st.design.height)); nav(`/design/${design.id}`); }, disabled: !user },

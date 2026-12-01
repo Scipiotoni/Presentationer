@@ -1,8 +1,8 @@
 {
-  "name": "presentationer",
+  "name": "vela-studio",
   "private": true,
   "version": "1.0.0",
-  "description": "Presentationer — a free, open design & presentation studio with deep animation controls, a huge free asset library, accounts and sharing.",
+  "description": "Vela Studio — a free, open design & presentation studio with deep animation controls, a huge free asset library, accounts and sharing.",
   "type": "module",
   "scripts": {
     "dev": "concurrently -k -n api,web -c blue,magenta \"node --disable-warning=ExperimentalWarning --watch-path=server server/index.js\" \"vite\"",
