@@ -7,6 +7,7 @@ import net from 'node:net';
 import { one, all, run, now, UPLOAD_DIR } from './db.js';
 import { id, h, bad, forbidden, unauthorized, notFound, cleanStr, HttpError, rateLimit } from './util.js';
 import { getAccess, rank } from './access.js';
+import * as persist from './persist.js';
 
 export const uploadsRouter = Router();
 
@@ -62,9 +63,13 @@ function store(buf, mime, name, ownerId, designId, width, height) {
     const s = buf.toString('utf8');
     if (/<script|on\w+\s*=|javascript:/i.test(s)) throw bad('This SVG contains scripts and was rejected');
   }
+  if (persist.enabled && buf.length > persist.MAX_BLOB) {
+    throw bad(`Files up to ${Math.round(persist.MAX_BLOB / 1048576)} MB can be stored on this server`);
+  }
   const uid = id();
   const file = `${uid}.${ext}`;
   fs.writeFileSync(path.join(UPLOAD_DIR, file), buf);
+  persist.saveFile(file, buf);
   run(`INSERT INTO uploads (id, owner_id, design_id, kind, mime, name, file, size, width, height, created_at)
     VALUES (?,?,?,?,?,?,?,?,?,?,?)`, uid, ownerId, designId, kind, mime, name.slice(0, 200), file, buf.length,
     Number(width) || null, Number(height) || null, now());

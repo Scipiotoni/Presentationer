@@ -7,6 +7,7 @@ import { authRouter, loadUser } from './auth.js';
 import { designsRouter, shareRouter } from './designs.js';
 import { uploadsRouter, proxyRouter } from './uploads.js';
 import { assetsRouter } from './assets.js';
+import * as persist from './persist.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 8787;
@@ -39,6 +40,15 @@ api.get('/health', (_req, res) => res.json({ ok: true }));
 api.use((_req, res) => res.status(404).json({ error: 'Not found' }));
 app.use('/api', api);
 
+// On hosts with an ephemeral disk, fetch uploads that are not on this instance from the backup.
+app.use('/uploads', async (req, _res, next) => {
+  const name = path.basename(req.path);
+  if (persist.enabled && /^[\w.-]+$/.test(name) && !fs.existsSync(path.join(UPLOAD_DIR, name))) {
+    const buf = await persist.loadFile(name);
+    if (buf) fs.writeFileSync(path.join(UPLOAD_DIR, name), buf);
+  }
+  next();
+});
 app.use('/uploads', express.static(UPLOAD_DIR, {
   maxAge: '30d',
   immutable: true,
@@ -65,6 +75,31 @@ app.use((err, req, res, _next) => {
   res.status(status).json({ error: status >= 500 && !err.status ? 'Something went wrong' : err.message, ...(err.extra || {}) });
 });
 
-app.listen(PORT, () => {
-  console.log(`Presentationer server listening on http://localhost:${PORT}`);
+const server = app.listen(PORT, () => {
+  console.log(`Presentationer server listening on http://localhost:${PORT}${persist.enabled ? ' (durable backup: on)' : ''}`);
 });
+
+// Keep free-tier hosts awake so the app always opens instantly (Render sets RENDER_EXTERNAL_URL).
+const PUBLIC_URL = process.env.KEEP_ALIVE_URL || process.env.RENDER_EXTERNAL_URL;
+if (PUBLIC_URL && process.env.KEEP_ALIVE !== '0') {
+  setInterval(() => fetch(`${PUBLIC_URL.replace(/\/$/, '')}/api/health`).catch(() => undefined), 10 * 60e3).unref();
+}
+if (persist.enabled) {
+  persist.ping();
+  setInterval(persist.ping, 12 * 3600e3).unref();
+}
+
+// Flush the latest database snapshot before the host stops this instance.
+let stopping = false;
+for (const sig of ['SIGTERM', 'SIGINT']) {
+  process.on(sig, async () => {
+    if (stopping) return;
+    stopping = true;
+    server.close();
+    try {
+      await Promise.race([persist.flush(), new Promise((r) => setTimeout(r, 20000))]);
+    } finally {
+      process.exit(0);
+    }
+  });
+}

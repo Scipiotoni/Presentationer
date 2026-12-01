@@ -46,7 +46,35 @@ docker run -p 8787:8787 -v presentationer-data:/app/data presentationer
 | `DATA_DIR`    | `./data`   | SQLite database and uploaded files. Put this on a persistent disk.      |
 | `TRUST_PROXY` | on         | Set to `0` if you are *not* behind a reverse proxy / load balancer.     |
 
-Serve it over HTTPS in production. Session cookies are marked `secure` automatically when the request arrives over HTTPS.
+| `SUPABASE_URL`, `SUPABASE_KEY`, `PERSIST_SECRET` | unset | Optional durable backup for hosts whose disk is wiped on restart (see below). |
+| `KEEP_ALIVE`  | on         | On Render the server pings itself every 10 min so free instances never sleep. Set `0` to disable. |
+
+Serve it over HTTPS in production.
+
+### Free hosting (Render free plan + Supabase free tier)
+
+`render.yaml` deploys the app on Render's free plan. The server pings itself to stay awake, so it opens instantly. The free plan's disk is wiped on every restart or deploy. To keep accounts, designs and uploads, back them up to a free Supabase project:
+
+1. Create a Supabase project. In its SQL editor, run the following, replacing `CHANGE-ME` with a long random secret:
+
+   ```sql
+   create table public.presentationer_blobs (
+     key text primary key,
+     data text not null,
+     gz boolean not null default false,
+     size integer not null default 0,
+     updated_at timestamptz not null default now()
+   );
+   alter table public.presentationer_blobs enable row level security;
+   create policy "server with secret" on public.presentationer_blobs for all to anon
+     using ((current_setting('request.headers', true)::json ->> 'x-app-secret') = 'CHANGE-ME')
+     with check ((current_setting('request.headers', true)::json ->> 'x-app-secret') = 'CHANGE-ME');
+   grant select, insert, update, delete on public.presentationer_blobs to anon;
+   ```
+
+2. On the Render service, set `SUPABASE_URL` (the project URL), `SUPABASE_KEY` (its publishable / anon key) and `PERSIST_SECRET` (the same secret).
+
+The database is snapshotted a few seconds after each change and on shutdown, and restored on boot. Uploads are mirrored as they arrive, up to 25 MB per file (change this with `PERSIST_MAX_UPLOAD_MB`). Session cookies are marked `secure` automatically when the request arrives over HTTPS.
 
 ## Features
 

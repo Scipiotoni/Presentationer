@@ -2,12 +2,17 @@
 import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
+import * as persist from './persist.js';
 
 export const DATA_DIR = process.env.DATA_DIR || path.resolve(process.cwd(), 'data');
 export const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
-export const db = new DatabaseSync(path.join(DATA_DIR, 'presentationer.db'));
+const DB_FILE = path.join(DATA_DIR, 'presentationer.db');
+await persist.restoreDb(DB_FILE);
+
+export const db = new DatabaseSync(DB_FILE);
 db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
 
 db.exec(`
@@ -122,16 +127,28 @@ export function all(sql, ...params) {
   return db.prepare(sql).all(...params);
 }
 export function run(sql, ...params) {
-  return db.prepare(sql).run(...params);
+  const r = db.prepare(sql).run(...params);
+  persist.markDirty();
+  return r;
 }
 export function tx(fn) {
   db.exec('BEGIN');
   try {
     const r = fn();
     db.exec('COMMIT');
+    persist.markDirty();
     return r;
   } catch (e) {
     db.exec('ROLLBACK');
     throw e;
   }
 }
+
+// Consistent point-in-time copy of the database for the durable backup.
+persist.setSnapshotter(() => {
+  const tmp = path.join(os.tmpdir(), `pt-snapshot-${process.pid}-${Date.now()}.db`);
+  db.exec(`VACUUM INTO '${tmp.replace(/'/g, "''")}'`);
+  const buf = fs.readFileSync(tmp);
+  fs.rmSync(tmp, { force: true });
+  return buf;
+});

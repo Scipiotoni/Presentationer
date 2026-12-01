@@ -6,6 +6,7 @@ import { id, token, h, bad, forbidden, notFound, cleanStr, hashPassword, HttpErr
 import { requireUser } from './auth.js';
 import { getAccess, rank, resolveLink, sharePasswordFrom, linkLevel } from './access.js';
 import { join, broadcast, updatePresence, presenceList } from './realtime.js';
+import * as persist from './persist.js';
 
 export const designsRouter = Router();
 
@@ -180,7 +181,9 @@ designsRouter.patch('/:id', h(async (req, res) => {
     const m = /^data:image\/(png|jpeg|webp);base64,(.+)$/.exec(b.thumbnail);
     if (m && m[2].length < 3e6) {
       const file = `thumb_${design.id}.${m[1] === 'jpeg' ? 'jpg' : m[1]}`;
-      fs.writeFileSync(path.join(UPLOAD_DIR, file), Buffer.from(m[2], 'base64'));
+      const buf = Buffer.from(m[2], 'base64');
+      fs.writeFileSync(path.join(UPLOAD_DIR, file), buf);
+      persist.saveFile(file, buf);
       run('UPDATE designs SET thumbnail = ? WHERE id = ?', `/uploads/${file}?v=${now()}`, design.id);
     }
   }
