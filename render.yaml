@@ -1,0 +1,22 @@
+# Render Blueprint: always-on web service with a persistent disk for the
+# SQLite database and uploaded files.
+services:
+  - type: web
+    name: presentationer
+    runtime: node
+    plan: starter # always on: no cold starts
+    region: frankfurt
+    branch: claude/fervent-johnson-adfuiu
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATA_DIR
+        value: /var/data
+    disk:
+      name: presentationer-data
+      mountPath: /var/data
+      sizeGB: 1
