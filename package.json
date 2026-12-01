@@ -1,0 +1,61 @@
+{
+  "name": "presentationer",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Presentationer — a free, open design & presentation studio with deep animation controls, a huge free asset library, accounts and sharing.",
+  "type": "module",
+  "scripts": {
+    "dev": "concurrently -k -n api,web -c blue,magenta \"node --disable-warning=ExperimentalWarning --watch-path=server server/index.js\" \"vite\"",
+    "dev:api": "node --disable-warning=ExperimentalWarning --watch-path=server server/index.js",
+    "dev:web": "vite",
+    "build": "tsc -b && vite build",
+    "typecheck": "tsc -b",
+    "start": "NODE_ENV=production node --disable-warning=ExperimentalWarning server/index.js"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "dependencies": {
+    "@iconify-json/carbon": "^1.2.30",
+    "@iconify-json/circle-flags": "^1.2.14",
+    "@iconify-json/fa6-brands": "^1.2.6",
+    "@iconify-json/fa6-solid": "^1.2.4",
+    "@iconify-json/flat-color-icons": "^1.2.3",
+    "@iconify-json/fluent-emoji-flat": "^1.2.6",
+    "@iconify-json/game-icons": "^1.2.4",
+    "@iconify-json/healthicons": "^1.2.19",
+    "@iconify-json/icon-park": "^1.2.4",
+    "@iconify-json/logos": "^1.2.21",
+    "@iconify-json/lucide": "^1.2.162",
+    "@iconify-json/mdi": "^1.2.3",
+    "@iconify-json/ph": "^1.2.2",
+    "@iconify-json/simple-icons": "^1.2.105",
+    "@iconify-json/streamline-emojis": "^1.2.4",
+    "@iconify-json/streamline-plump-color": "^1.2.2",
+    "@iconify-json/streamline-ultimate-color": "^1.2.2",
+    "@iconify-json/tabler": "^1.2.48",
+    "express": "^5.1.0"
+  },
+  "devDependencies": {
+    "@types/qrcode": "^1.5.5",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^4.4.1",
+    "concurrently": "^9.1.2",
+    "immer": "^10.1.1",
+    "jspdf": "^3.0.1",
+    "jszip": "^3.10.1",
+    "lucide-react": "^0.511.0",
+    "modern-screenshot": "^4.6.0",
+    "mp4-muxer": "^5.2.1",
+    "nanoid": "^5.1.5",
+    "qrcode": "^1.5.4",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "react-router-dom": "^7.6.0",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5",
+    "webm-muxer": "^5.1.4",
+    "zustand": "^5.0.5"
+  }
+}

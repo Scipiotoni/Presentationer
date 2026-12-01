@@ -1,0 +1,218 @@
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { Design, DesignElement, Interaction } from '../lib/types';
+import { PageView } from './PageView';
+import { TransitionView } from './TransitionView';
+import { buildSchedule } from '../lib/animation/engine';
+import { ensureDesignFonts } from '../lib/fonts';
+
+export interface PlayerHandle {
+  next: () => void;
+  prev: () => void;
+  goTo: (index: number) => void;
+  restart: () => void;
+  state: () => { page: number; step: number; steps: number };
+}
+
+export interface PlayerProps {
+  design: Design;
+  /** 'steps' = presentation (click to advance builds), 'auto' = everything plays by itself */
+  mode: 'steps' | 'auto';
+  startPage?: number;
+  loop?: boolean;
+  /** Auto-advance pages after their duration (always true in auto mode). */
+  autoAdvance?: boolean;
+  fit: { width: number; height: number };
+  onChange?: (s: { page: number; step: number; steps: number }) => void;
+  skipHidden?: boolean;
+  paused?: boolean;
+}
+
+interface TransitionState {
+  from: number;
+  fromTime: number;
+  start: number;
+}
+
+/** Plays a design: page navigation, click steps, transitions (incl. morph) and interactions. */
+export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(
+  { design, mode, startPage = 0, loop = false, autoAdvance, fit, onChange, skipHidden = true, paused },
+  ref,
+) {
+  const pages = design.pages;
+  const visible = useMemo(() => pages.map((p, i) => (!skipHidden || !p.hidden ? i : -1)).filter((i) => i >= 0), [pages, skipHidden]);
+  const [pageIdx, setPageIdx] = useState(() => (visible.includes(startPage) ? startPage : visible[0] ?? 0));
+  const [pageStart, setPageStart] = useState(() => performance.now());
+  const [stepStarts, setStepStarts] = useState<number[]>([0]);
+  const [triggers, setTriggers] = useState<Record<string, number>>({});
+  const [overrides, setOverrides] = useState<Record<string, { hidden?: boolean }>>({});
+  const [trans, setTrans] = useState<TransitionState | null>(null);
+  const [now, setNow] = useState(() => performance.now());
+  const pausedAt = useRef<number | null>(null);
+  const page = pages[pageIdx] ?? pages[0];
+  const t = now - pageStart;
+  const schedule = useMemo(
+    () => buildSchedule(page, mode === 'steps' ? stepStarts : null, triggers),
+    [page, mode, stepStarts, triggers],
+  );
+  const step = stepStarts.length - 1;
+
+  useEffect(() => { ensureDesignFonts(design); }, [design]);
+
+  // Clock.
+  useEffect(() => {
+    if (paused) {
+      pausedAt.current = performance.now();
+      return;
+    }
+    if (pausedAt.current !== null) {
+      const d = performance.now() - pausedAt.current;
+      setPageStart((s) => s + d);
+      pausedAt.current = null;
+    }
+    let raf = 0;
+    const tick = () => {
+      setNow(performance.now());
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [paused]);
+
+  const enterPage = useCallback((idx: number, withTransition = true, final = false) => {
+    const n = performance.now();
+    const target = pages[idx];
+    if (!target) return;
+    if (withTransition && target.transition.type !== 'none' && idx !== pageIdx) setTrans({ from: pageIdx, fromTime: n - pageStart, start: n });
+    else setTrans(null);
+    setPageIdx(idx);
+    setOverrides({});
+    setTriggers({});
+    if (final) {
+      // Show the page in its finished state (used when stepping backwards).
+      const s = buildSchedule(target);
+      setStepStarts(Array.from({ length: s.stepCount + 1 }, () => 0));
+      setPageStart(n - s.end - 10);
+    } else {
+      setStepStarts([0]);
+      setPageStart(n);
+    }
+  }, [pages, pageIdx, pageStart]);
+
+  const nextPageIndex = (dir: 1 | -1) => {
+    const pos = visible.indexOf(pageIdx);
+    let np = pos + dir;
+    if (np >= visible.length) np = loop ? 0 : -1;
+    if (np < 0 && dir === -1) np = loop ? visible.length - 1 : -1;
+    return np >= 0 ? visible[np] : -1;
+  };
+
+  const next = useCallback(() => {
+    if (mode === 'steps' && step < schedule.stepCount) {
+      setStepStarts((s) => [...s, performance.now() - pageStart]);
+      return;
+    }
+    const n = nextPageIndex(1);
+    if (n >= 0) enterPage(n);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, step, schedule.stepCount, pageStart, enterPage, visible, pageIdx, loop]);
+
+  const prev = useCallback(() => {
+    if (mode === 'steps' && step > 0) {
+      setStepStarts((s) => s.slice(0, -1).map((x) => Math.min(x, -100000)));
+      return;
+    }
+    const n = nextPageIndex(-1);
+    if (n >= 0) enterPage(n, false, mode === 'steps');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, step, enterPage, visible, pageIdx, loop]);
+
+  const goTo = useCallback((i: number) => enterPage(Math.max(0, Math.min(pages.length - 1, i))), [enterPage, pages.length]);
+  const restart = useCallback(() => enterPage(pageIdx, false), [enterPage, pageIdx]);
+
+  useImperativeHandle(ref, () => ({ next, prev, goTo, restart, state: () => ({ page: pageIdx, step, steps: schedule.stepCount }) }), [next, prev, goTo, restart, pageIdx, step, schedule.stepCount]);
+
+  useEffect(() => { onChange?.({ page: pageIdx, step, steps: schedule.stepCount }); }, [pageIdx, step, schedule.stepCount, onChange]);
+
+  // Auto advance.
+  const auto = mode === 'auto' || autoAdvance || page.advance === 'auto';
+  useEffect(() => {
+    if (!auto || paused) return;
+    const allStepsDone = mode === 'auto' || step >= schedule.stepCount;
+    if (allStepsDone && t >= page.duration) {
+      const n = nextPageIndex(1);
+      if (n >= 0 && n !== pageIdx) enterPage(n);
+      else if (n === pageIdx) enterPage(n, false);
+    }
+    // In presentation mode with auto-advancing pages, click steps fire on their own.
+    if (mode === 'steps' && page.advance === 'auto' && step < schedule.stepCount) {
+      const due = buildSchedule(page).stepTimes[step + 1];
+      if (due !== undefined && t >= due) setStepStarts((s) => [...s, t]);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [t, auto, paused]);
+
+  if (trans && now - trans.start >= pages[pageIdx].transition.duration) setTimeout(() => setTrans(null), 0);
+
+  // Interactions.
+  const onInteraction = useCallback((it: Interaction, _el: DesignElement) => {
+    const target = it.target;
+    switch (it.action) {
+      case 'nextPage': { const n = nextPageIndex(1); if (n >= 0) enterPage(n); break; }
+      case 'prevPage': { const n = nextPageIndex(-1); if (n >= 0) enterPage(n); break; }
+      case 'firstPage': enterPage(visible[0] ?? 0); break;
+      case 'goToPage': { const i = pages.findIndex((p) => p.id === target); if (i >= 0) enterPage(i); break; }
+      case 'openUrl': if (target && /^(https?:|mailto:|tel:)/i.test(target)) window.open(target, '_blank', 'noopener,noreferrer'); break;
+      case 'playAnimation': if (target) setTriggers((x) => ({ ...x, [target]: performance.now() - pageStart })); break;
+      case 'show': if (target) setOverrides((o) => ({ ...o, [target]: { hidden: false } })); break;
+      case 'hide': if (target) setOverrides((o) => ({ ...o, [target]: { hidden: true } })); break;
+      case 'toggle': if (target) setOverrides((o) => {
+        const el = page.elements.find((e) => e.id === target);
+        const cur = o[target]?.hidden ?? el?.hidden ?? false;
+        return { ...o, [target]: { hidden: !cur } };
+      }); break;
+      case 'playMedia': case 'pauseMedia': {
+        const v = document.querySelector<HTMLVideoElement>(`[data-eid="${target}"] video`);
+        if (v) (it.action === 'playMedia' ? v.play() : v.pause());
+        break;
+      }
+      case 'restartPage': restart(); break;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pages, page, pageStart, enterPage, restart, visible]);
+
+  const scale = Math.min(fit.width / design.width, fit.height / design.height);
+  const stage = (
+    <div style={{ width: design.width, height: design.height, transform: `scale(${scale})`, transformOrigin: '0 0' }}>
+      {trans ? (
+        <TransitionView
+          design={design}
+          from={pages[trans.from]}
+          to={page}
+          fromTime={trans.fromTime}
+          toTime={t}
+          progress={(now - trans.start) / page.transition.duration}
+          transition={page.transition}
+          toProps={{ schedule, overrides, interactive: true, onInteraction, playing: !paused }}
+        />
+      ) : (
+        <PageView design={design} page={page} time={t} animate schedule={schedule} interactive onInteraction={onInteraction} overrides={overrides} playing={!paused} />
+      )}
+    </div>
+  );
+  return <div className="present-stage" style={{ width: design.width * scale, height: design.height * scale, overflow: 'hidden' }}>{stage}</div>;
+});
+
+/** Measures an element's size (for fitting the player). */
+export function useBoxSize<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  const [size, setSize] = useState({ width: 800, height: 600 });
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setSize({ width: el.clientWidth, height: el.clientHeight }));
+    ro.observe(el);
+    setSize({ width: el.clientWidth, height: el.clientHeight });
+    return () => ro.disconnect();
+  }, []);
+  return [ref, size] as const;
+}

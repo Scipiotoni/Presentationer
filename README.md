@@ -1,0 +1,128 @@
+# Presentationer
+
+A free, self-hostable design and presentation studio. It combines Canva-style design (templates, drag and drop, a big free asset library) with PowerPoint-style presenting (click builds, transitions, Morph, presenter view) and After Effects-style animation (keyframes, motion paths, easing curves). It also has accounts, cloud saving, real-time collaboration and share links.
+
+## Quick start
+
+Requires **Node.js 22.13+**. The database uses Node's built-in `node:sqlite`, so there are no native modules to compile.
+
+```bash
+npm install
+```
+
+```bash
+npm run dev
+```
+
+This starts the API on `http://localhost:8787` and the editor on **http://localhost:5173**. Create an account and start designing.
+
+For production:
+
+```bash
+npm run build
+```
+
+```bash
+npm start
+```
+
+The app is then served on **http://localhost:8787** (override with `PORT`).
+
+### Docker
+
+```bash
+docker build -t presentationer .
+```
+
+```bash
+docker run -p 8787:8787 -v presentationer-data:/app/data presentationer
+```
+
+### Configuration
+
+| Variable      | Default    | Purpose                                                                 |
+|---------------|------------|-------------------------------------------------------------------------|
+| `PORT`        | `8787`     | HTTP port                                                               |
+| `DATA_DIR`    | `./data`   | SQLite database and uploaded files. Put this on a persistent disk.      |
+| `TRUST_PROXY` | on         | Set to `0` if you are *not* behind a reverse proxy / load balancer.     |
+
+Serve it over HTTPS in production. Session cookies are marked `secure` automatically when the request arrives over HTTPS.
+
+## Features
+
+### Design editor
+- Any canvas size, with presets for slides, social posts, stories, reels, YouTube thumbnails, posters, A4/Letter, business cards, logos and banners. You can resize a design later and its content scales with it.
+- Element types: text (rich text, lists, gradient and outlined text, shadows, highlight, curved text), more than 50 shapes (with text inside, gradient or image fills, borders, rounded corners and adjustable star points), images and videos (crop, 14 shape masks, filters, borders), lines and arrows (7 cap styles, curves, dashes), freehand drawing (pen, marker, highlighter), charts (column, bar, stacked, line, area, pie, donut, radar, progress ring, with a data editor and "grow in" animation), tables, QR codes and groups.
+- Precise controls:
+  - numeric X/Y/W/H/rotation fields that you can drag to scrub and that accept maths such as `100*2`;
+  - smart guides and snapping, plus an optional grid;
+  - align and distribute, layer order, lock, hide and flip;
+  - blend modes, drop shadows and filters;
+  - copy/paste style, multi-select transforms, Alt-drag to duplicate, and nested groups (double-click to enter);
+  - full undo/redo history and a keyboard shortcut for nearly everything (press `?`).
+- Colour tools: HSV picker with alpha, eyedropper, document colours, recent colours, palettes, and gradient editing (linear, radial and conic) with draggable stops.
+
+### Animation (the focus)
+- **About 60 preset effects**, grouped as entrance, emphasis, exit and motion. Effects include fade, rise, pan, fly, pop, bounce, drop, elastic, spring, wipe, split, iris, blur, flip, swing, stomp, tumble, typewriter, pulse, shake, wobble, jello, float, breathe, colour cycle and more. Each has a live mini-preview, and hovering a tile previews it on the canvas.
+- Every animation is tunable: delay, duration, easing (including springs, bounce, elastic, steps and custom `cubic-bezier`), direction, intensity, repeat count or loop, ping-pong, and text animation by line, word or letter with stagger.
+- **PowerPoint-style sequencing**: each animation starts *On click*, *With previous*, *After previous* or *On trigger* (fired by an interaction). The animation order list can be reordered by dragging.
+- **Keyframe timeline**: animate X, Y, width, height, rotation, opacity, scale, skew, blur, brightness, saturation, hue, fill colour, text colour and corner radius. Each keyframe has its own easing. Turn on Auto-key to record keyframes by dragging elements on the canvas, then drag diamonds and animation blocks on the timeline.
+- **Motion paths**: built-in presets (arc, circle, wave, zigzag, figure 8, spiral, heart and others) or draw your own. Paths can be smoothed, closed and set to orient the element along the path, and their points can be edited on the canvas.
+- **Element timing**: make elements appear and disappear at exact times.
+- **Magic animate**: animate a whole page in one click using 12 styles.
+- **18 page transitions**, including Morph (smart-animates elements that match between pages), 3D cube and flip, iris, push, stack and glitch.
+
+### Interactivity
+- Links to websites or to other pages, hover effects (grow, lift, glow, tilt and others), and interactions: on click, double-click, hover or hover-end, go to a page, open a URL, show/hide/toggle elements, play an animation, or play/pause a video. You can build quizzes, menus and clickable prototypes with these.
+
+### Presenting
+- Full-screen presentation with click builds, keyboard and click navigation, a laser pointer, black or white screen, a slide grid, and jumping to a slide by typing its number and pressing Enter.
+- **Presenter view** opens in a second window with speaker notes, a timer, and the current and next slide. It stays in sync over `BroadcastChannel`.
+- Autoplay mode plays the design like a video, with loop and auto-advance.
+
+### Free asset library
+- About **50,000 open-source icons, stickers, illustrations and logos are bundled offline**, searchable server-side. Sets include Lucide, Tabler, Phosphor, Material Design, Carbon, Font Awesome, IconPark, Game Icons, Health Icons, Fluent Emoji, Streamline, Flat Color, Circle Flags, Logos and Simple Icons. Each set's licence is shown in the panel.
+- Optional online search across more than 200,000 icons (Iconify).
+- Free photo search via Openverse (Creative Commons) and Wikimedia Commons, plus a curated Unsplash set from Lorem Picsum. Credits are saved with each image, and imported photos are copied to your uploads so designs keep working.
+- More than 250 Google Fonts, plus upload your own fonts (TTF/OTF/WOFF).
+- Generated mesh gradients, patterns, gradients and palettes.
+- 20 built-in templates (pitch deck, keynote, quarterly review, lesson and quiz, project status, portfolio, animated intro, kinetic type, app launch reel, logo reveal, social posts and stories, poster, invitation, business card, resume, certificate). Most come with animations already applied.
+- A brand kit (colours, fonts and logos) that follows you across designs.
+
+### Accounts, saving and sharing
+- Email and password accounts (scrypt-hashed passwords, httpOnly session cookies, rate-limited login).
+- Autosave with version checks, plus version history: automatic snapshots, named versions, preview and restore.
+- Dashboard with search, folders, starred designs, a "shared with you" view and trash.
+- **Share links**: view, edit (no account needed), comment, present, template ("use as a copy") and embed (iframe). Each link can have a password, an expiry date and a download permission, and shows a view count. You can regenerate a link's URL or revoke it.
+- Invite collaborators by email as editor, commenter or viewer.
+- **Real-time collaboration**: live presence (avatars, and other people's selections shown on the canvas) and automatic three-way merging of concurrent edits.
+- Comments with replies, element and page anchors, and resolving.
+
+### Export
+- PNG (optionally transparent), JPG, WebP, a ZIP when exporting several pages, PDF (with clickable links), **MP4 video** of every animation and transition (WebCodecs, rendered in your browser, with a WebM fallback), and a JSON project file you can import again.
+
+## Architecture
+
+```
+server/            Express + node:sqlite
+  auth.js          accounts & sessions
+  designs.js       designs, versions, links, collaborators, comments, realtime endpoints
+  access.js        permission resolution (owner / collaborator / share link)
+  uploads.js       uploads, URL import and an image proxy for exports (SSRF-safe)
+  assets.js        offline icon search, photo search proxy, brand kit
+  realtime.js      Server-Sent Events hub (updates, presence, comments)
+src/
+  lib/             document model, shapes, fills, fonts, easing, 3-way merge, templates, export
+  lib/animation/   effect presets, scheduler, keyframes and motion paths
+  render/          PageView (the single renderer used by the editor, viewer, presenter and exports),
+                   transitions incl. Morph, and the Player
+  editor/          canvas, inspector panels, timeline, asset panels, dialogs, sync
+  pages/           landing, auth, dashboard, viewer/share pages, presentation & presenter view
+```
+
+The editor, the viewer, presentation mode and the exporters all use the same React renderer and animation engine. What you see while editing is exactly what gets presented and exported.
+
+## Notes
+
+- Online photo and icon search runs from the user's browser. If the server also has internet access, imported photos are copied into uploads.
+- Video export happens on the client. Chrome or Edge give the best results; Safari 16.4+ works.

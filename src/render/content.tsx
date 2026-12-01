@@ -1,0 +1,648 @@
+// Visual content of each element type (no positioning / animation – see ElementView).
+import { memo, useEffect, useMemo, useRef } from 'react';
+import QRCode from 'qrcode';
+import type {
+  ChartElement, DesignElement, Fill, IconElement, ImageElement, LineCap, LineElement, PathElement, QRElement,
+  ShapeElement, TableElement, TextElement, TextStyle, VideoElement,
+} from '../lib/types';
+import { fillToCss, fillToStyle, svgPaint, angleToVector } from '../lib/fill';
+import { shapeGeometry, maskClipPath } from '../lib/shapes';
+import { fontStack } from '../lib/fonts';
+import { splitHtml, safeHtml, safeSvg } from '../lib/html';
+import { useRenderCtx, resolveSrc } from './context';
+
+// ─────────── shared ───────────
+function GradientDefs({ id, fill }: { id: string; fill: Fill }) {
+  if (fill.type === 'linear') {
+    const v = angleToVector(fill.angle);
+    return (
+      <linearGradient id={id} x1={v.x1} y1={v.y1} x2={v.x2} y2={v.y2}>
+        {fill.stops.map((s, i) => <stop key={i} offset={s.offset} stopColor={s.color} />)}
+      </linearGradient>
+    );
+  }
+  if (fill.type === 'radial' || fill.type === 'conic') {
+    return (
+      <radialGradient id={id} cx={fill.cx} cy={fill.cy} r={0.75}>
+        {fill.stops.map((s, i) => <stop key={i} offset={s.offset} stopColor={s.color} />)}
+      </radialGradient>
+    );
+  }
+  if (fill.type === 'image') {
+    return (
+      <pattern id={id} patternUnits="objectBoundingBox" width="1" height="1" patternContentUnits="objectBoundingBox">
+        <image href={fill.src} width="1" height="1" preserveAspectRatio={fill.fit === 'contain' ? 'xMidYMid meet' : 'xMidYMid slice'} />
+      </pattern>
+    );
+  }
+  return null;
+}
+
+const dash = (style: string | undefined, w: number) =>
+  style === 'dashed' ? `${w * 3} ${w * 2}` : style === 'dotted' ? `0 ${w * 2}` : undefined;
+
+// ─────────── text ───────────
+export function textCss(s: TextStyle): React.CSSProperties {
+  const css: React.CSSProperties = {
+    fontFamily: fontStack(s.fontFamily),
+    fontSize: s.fontSize,
+    fontWeight: s.fontWeight,
+    fontStyle: s.italic ? 'italic' : 'normal',
+    textDecoration: [s.underline && 'underline', s.strike && 'line-through'].filter(Boolean).join(' ') || 'none',
+    color: s.color,
+    textAlign: s.align,
+    lineHeight: s.lineHeight,
+    letterSpacing: `${s.letterSpacing / 100}em`,
+    textTransform: s.transform,
+    whiteSpace: 'pre-wrap',
+    overflowWrap: 'break-word',
+  };
+  if (s.gradient && s.gradient.type !== 'none' && s.gradient.type !== 'solid') {
+    Object.assign(css, fillToStyle(s.gradient));
+    css.WebkitBackgroundClip = 'text';
+    css.backgroundClip = 'text';
+    css.color = 'transparent';
+    css.WebkitTextFillColor = 'transparent';
+  }
+  if (s.strokeWidth) {
+    css.WebkitTextStroke = `${s.strokeWidth}px ${s.strokeColor || '#000'}`;
+    css.paintOrder = 'stroke fill';
+  }
+  if (s.textShadow) css.textShadow = `${s.textShadow.x}px ${s.textShadow.y}px ${s.textShadow.blur}px ${s.textShadow.color}`;
+  return css;
+}
+
+export interface UnitStyles {
+  mode: 'letter' | 'word' | 'line';
+  styles: (i: number) => React.CSSProperties | null;
+}
+
+function UnitText({ html, units }: { html: string; units: UnitStyles }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const split = useMemo(() => splitHtml(safeHtml(html), units.mode), [html, units.mode]);
+  useEffect(() => {
+    const root = ref.current;
+    if (!root) return;
+    root.querySelectorAll<HTMLElement>('[data-u]').forEach((n) => {
+      const st = units.styles(Number(n.dataset.u));
+      n.style.transform = (st?.transform as string) || '';
+      n.style.opacity = st?.opacity !== undefined ? String(st.opacity) : '';
+      n.style.filter = (st?.filter as string) || '';
+      n.style.clipPath = (st?.clipPath as string) || '';
+      n.style.transformOrigin = (st?.transformOrigin as string) || '';
+    });
+  });
+  return <div ref={ref} dangerouslySetInnerHTML={{ __html: split.html }} />;
+}
+
+function CurvedText({ el }: { el: TextElement }) {
+  const s = el.style;
+  const text = el.html.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+  const curve = s.curve ?? 0;
+  const w = el.width;
+  const sag = (curve / 100) * w * 0.5;
+  const pad = Math.abs(sag) + s.fontSize;
+  const midY = curve > 0 ? pad : el.height - pad + s.fontSize * 0.3;
+  const d = `M0 ${midY} Q${w / 2} ${midY - sag * 2} ${w} ${midY}`;
+  const id = `cv-${el.id}`;
+  return (
+    <svg width="100%" height="100%" viewBox={`0 0 ${w} ${el.height}`} style={{ overflow: 'visible' }}>
+      <defs><path id={id} d={d} /></defs>
+      <text style={{ ...textCss(s), whiteSpace: 'pre' }} fill={s.color} textAnchor="middle" dominantBaseline="middle">
+        <textPath href={`#${id}`} startOffset="50%">{text}</textPath>
+      </text>
+    </svg>
+  );
+}
+
+export const TextContent = memo(function TextContent({ el, units }: { el: TextElement; units?: UnitStyles | null }) {
+  const s = el.style;
+  if (s.curve) return <CurvedText el={el} />;
+  const bg = s.background;
+  return (
+    <div
+      className={`txt${s.list && s.list !== 'none' ? ` list-${s.list}` : ''}`}
+      style={{
+        ...textCss(s),
+        width: '100%',
+        height: '100%',
+        display: 'flex',
+        flexDirection: 'column',
+        justifyContent: s.vAlign === 'middle' ? 'center' : s.vAlign === 'bottom' ? 'flex-end' : 'flex-start',
+        background: bg ? bg.color : undefined,
+        padding: bg ? bg.padding : undefined,
+        borderRadius: bg ? bg.radius : undefined,
+        boxSizing: 'border-box',
+      }}
+    >
+      {units ? <UnitText html={el.html} units={units} /> : <div dangerouslySetInnerHTML={{ __html: safeHtml(el.html) }} />}
+    </div>
+  );
+});
+
+// ─────────── shape ───────────
+export const ShapeContent = memo(function ShapeContent({ el, units }: { el: ShapeElement; units?: UnitStyles | null }) {
+  const w = Math.max(1, el.width);
+  const h = Math.max(1, el.height);
+  const geo = shapeGeometry(el.shape, w, h, el.params);
+  const fp = svgPaint(el.fill, `f-${el.id}`);
+  const sw = el.stroke?.width ?? 0;
+  const tb = geo.textBox ?? [0.08, 0.08, 0.84, 0.84];
+  return (
+    <>
+      <svg width="100%" height="100%" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" style={{ overflow: 'visible', display: 'block' }}>
+        {fp.def && <defs><GradientDefs id={fp.def.id} fill={fp.def.fill} /></defs>}
+        <path
+          d={geo.d}
+          fill={fp.paint}
+          fillRule={geo.evenOdd ? 'evenodd' : 'nonzero'}
+          stroke={el.stroke && sw > 0 ? el.stroke.color : 'none'}
+          strokeWidth={sw}
+          strokeDasharray={el.stroke ? dash(el.stroke.style, sw) : undefined}
+          strokeLinecap={el.stroke?.style === 'dotted' ? 'round' : 'butt'}
+          strokeLinejoin="round"
+        />
+      </svg>
+      {el.text && (el.text.html || units) && (
+        <div style={{ position: 'absolute', left: `${tb[0] * 100}%`, top: `${tb[1] * 100}%`, width: `${tb[2] * 100}%`, height: `${tb[3] * 100}%` }}>
+          <TextContent el={{ ...el, type: 'text', html: el.text.html, style: { ...el.text.style, vAlign: el.text.style.vAlign ?? 'middle' }, width: w * tb[2], height: h * tb[3] } as unknown as TextElement} units={units} />
+        </div>
+      )}
+    </>
+  );
+});
+
+// ─────────── image / video ───────────
+export function coverBox(fw: number, fh: number, nw: number, nh: number, crop: { zoom: number; x: number; y: number }) {
+  const s = Math.max(fw / Math.max(1, nw), fh / Math.max(1, nh)) * Math.max(1, crop.zoom);
+  const dw = nw * s;
+  const dh = nh * s;
+  return { width: dw, height: dh, left: -(dw - fw) * crop.x, top: -(dh - fh) * crop.y };
+}
+
+function MediaFrame({ el, children }: { el: ImageElement | VideoElement; children: React.ReactNode }) {
+  const clip = maskClipPath(el.mask, el.width, el.height, el.radius ?? 0);
+  const border = el.type === 'image' ? el.border : null;
+  const geo = border && border.width > 0 ? (el.mask === 'none' ? null : shapeGeometry(el.mask === 'star' ? 'star' : (el.mask as never), el.width, el.height)) : null;
+  return (
+    <>
+      <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', clipPath: clip }}>{children}</div>
+      {border && border.width > 0 && (
+        geo || el.mask !== 'none' ? (
+          <svg width="100%" height="100%" viewBox={`0 0 ${el.width} ${el.height}`} style={{ position: 'absolute', inset: 0, overflow: 'visible' }}>
+            <path d={geo?.d ?? ''} fill="none" stroke={border.color} strokeWidth={border.width * 2} strokeDasharray={dash(border.style, border.width * 2)} clipPath={undefined} style={{ clipPath: clip }} />
+          </svg>
+        ) : (
+          <div style={{ position: 'absolute', inset: 0, borderRadius: el.radius ?? 0, border: `${border.width}px ${border.style} ${border.color}`, pointerEvents: 'none' }} />
+        )
+      )}
+    </>
+  );
+}
+
+export const ImageContent = memo(function ImageContent({ el }: { el: ImageElement }) {
+  const ctx = useRenderCtx();
+  const box = coverBox(el.width, el.height, el.naturalWidth, el.naturalHeight, el.crop);
+  return (
+    <MediaFrame el={el}>
+      <img
+        src={resolveSrc(el.src, ctx.exportMode)}
+        alt=""
+        draggable={false}
+        crossOrigin={ctx.exportMode ? 'anonymous' : undefined}
+        style={{ position: 'absolute', left: box.left, top: box.top, width: box.width, height: box.height, maxWidth: 'none', userSelect: 'none' }}
+      />
+    </MediaFrame>
+  );
+});
+
+export function VideoContent({ el }: { el: VideoElement }) {
+  const ctx = useRenderCtx();
+  const ref = useRef<HTMLVideoElement>(null);
+  const box = coverBox(el.width, el.height, el.naturalWidth, el.naturalHeight, el.crop);
+  const playing = ctx.playing && el.autoplay;
+  useEffect(() => {
+    const v = ref.current;
+    if (!v) return;
+    v.muted = el.muted;
+    v.volume = Math.max(0, Math.min(1, el.volume));
+    if (playing) {
+      if (v.currentTime < el.trimStart) v.currentTime = el.trimStart;
+      v.play().catch(() => undefined);
+    } else {
+      v.pause();
+      if (ctx.mediaTime !== undefined) {
+        const t = el.trimStart + ctx.mediaTime / 1000;
+        const end = el.trimEnd ?? v.duration;
+        if (Number.isFinite(t)) v.currentTime = el.loop && end ? el.trimStart + ((t - el.trimStart) % Math.max(0.1, end - el.trimStart)) : t;
+      }
+    }
+  }, [playing, el.muted, el.volume, el.trimStart, el.trimEnd, el.loop, ctx.mediaTime]);
+  return (
+    <MediaFrame el={el}>
+      <video
+        ref={ref}
+        src={resolveSrc(el.src, ctx.exportMode)}
+        muted={el.muted}
+        loop={el.loop}
+        playsInline
+        crossOrigin={ctx.exportMode ? 'anonymous' : undefined}
+        onTimeUpdate={(e) => {
+          const v = e.currentTarget;
+          if (el.trimEnd && v.currentTime >= el.trimEnd) {
+            if (el.loop) v.currentTime = el.trimStart;
+            else v.pause();
+          }
+        }}
+        style={{ position: 'absolute', left: box.left, top: box.top, width: box.width, height: box.height, objectFit: 'cover' }}
+      />
+    </MediaFrame>
+  );
+}
+
+// ─────────── icon / path / line ───────────
+export const IconContent = memo(function IconContent({ el }: { el: IconElement }) {
+  return (
+    <svg
+      viewBox={`0 0 ${el.vbWidth} ${el.vbHeight}`}
+      width="100%"
+      height="100%"
+      preserveAspectRatio="none"
+      style={{ color: el.color, display: 'block', overflow: 'visible' }}
+      dangerouslySetInnerHTML={{ __html: safeSvg(el.body) }}
+    />
+  );
+});
+
+export const PathContent = memo(function PathContent({ el }: { el: PathElement }) {
+  const fp = svgPaint(el.fill, `pf-${el.id}`);
+  const sw = el.stroke?.width ?? 0;
+  return (
+    <svg viewBox={`0 0 ${el.vbWidth} ${el.vbHeight}`} width="100%" height="100%" preserveAspectRatio="none" style={{ overflow: 'visible', display: 'block' }}>
+      {fp.def && <defs><GradientDefs id={fp.def.id} fill={fp.def.fill} /></defs>}
+      <path
+        d={el.d}
+        fill={fp.paint}
+        stroke={el.stroke && sw ? el.stroke.color : 'none'}
+        strokeWidth={sw}
+        strokeLinecap={el.lineCap ?? 'round'}
+        strokeLinejoin="round"
+        strokeDasharray={el.stroke ? dash(el.stroke.style, sw) : undefined}
+        vectorEffect="non-scaling-stroke"
+      />
+    </svg>
+  );
+});
+
+function capPath(cap: LineCap, size: number): { d: string; filled: boolean } | null {
+  const s = size;
+  switch (cap) {
+    case 'arrow': return { d: `M${-s * 1.6} ${-s * 1.1} L0 0 L${-s * 1.6} ${s * 1.1}`, filled: false };
+    case 'triangle': return { d: `M${-s * 2} ${-s * 1.2} L${s * 0.4} 0 L${-s * 2} ${s * 1.2} Z`, filled: true };
+    case 'circle': return { d: `M${-s * 1.1} 0 A${s * 1.1} ${s * 1.1} 0 1 0 ${s * 1.1} 0 A${s * 1.1} ${s * 1.1} 0 1 0 ${-s * 1.1} 0 Z`, filled: true };
+    case 'square': return { d: `M${-s} ${-s} H${s} V${s} H${-s} Z`, filled: true };
+    case 'diamond': return { d: `M${-s * 1.4} 0 L0 ${-s * 1.2} L${s * 1.4} 0 L0 ${s * 1.2} Z`, filled: true };
+    case 'bar': return { d: `M0 ${-s * 1.5} L0 ${s * 1.5}`, filled: false };
+    default: return null;
+  }
+}
+
+export function linePathD(el: LineElement) {
+  const h = el.height / 2;
+  const w = el.width;
+  if (!el.curve) return { d: `M0 ${h} L${w} ${h}`, a0: 0, a1: 0, cy: h };
+  const cy = h - el.curve * w * 0.5;
+  const a0 = (Math.atan2(cy - h, w / 2) * 180) / Math.PI;
+  return { d: `M0 ${h} Q${w / 2} ${cy} ${w} ${h}`, a0, a1: -a0, cy };
+}
+
+export const LineContent = memo(function LineContent({ el }: { el: LineElement }) {
+  const sw = el.stroke.width;
+  const { d, a0, a1 } = linePathD(el);
+  const start = capPath(el.startCap, Math.max(3, sw));
+  const end = capPath(el.endCap, Math.max(3, sw));
+  const h = el.height / 2;
+  return (
+    <svg width="100%" height="100%" viewBox={`0 0 ${el.width} ${el.height}`} style={{ overflow: 'visible', display: 'block' }}>
+      <path d={d} fill="none" stroke={el.stroke.color} strokeWidth={sw} strokeLinecap={el.lineCap} strokeDasharray={dash(el.stroke.style, sw)} />
+      {start && (
+        <path transform={`translate(0 ${h}) rotate(${180 + a0})`} d={start.d} fill={start.filled ? el.stroke.color : 'none'} stroke={el.stroke.color} strokeWidth={start.filled ? 0 : sw} strokeLinecap="round" strokeLinejoin="round" />
+      )}
+      {end && (
+        <path transform={`translate(${el.width} ${h}) rotate(${a1})`} d={end.d} fill={end.filled ? el.stroke.color : 'none'} stroke={el.stroke.color} strokeWidth={end.filled ? 0 : sw} strokeLinecap="round" strokeLinejoin="round" />
+      )}
+    </svg>
+  );
+});
+
+// ─────────── QR ───────────
+export const QRContent = memo(function QRContent({ el }: { el: QRElement }) {
+  const d = useMemo(() => {
+    try {
+      const qr = QRCode.create(el.value || ' ', { errorCorrectionLevel: 'M' });
+      const n = qr.modules.size;
+      let p = '';
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (qr.modules.get(y, x)) p += `M${x + 2} ${y + 2}h1v1h-1z`;
+      return { p, n: n + 4 };
+    } catch {
+      return { p: '', n: 10 };
+    }
+  }, [el.value]);
+  return (
+    <svg viewBox={`0 0 ${d.n} ${d.n}`} width="100%" height="100%" preserveAspectRatio="none" shapeRendering="crispEdges" style={{ display: 'block' }}>
+      <rect width={d.n} height={d.n} fill={el.bg} />
+      <path d={d.p} fill={el.fg} />
+    </svg>
+  );
+});
+
+// ─────────── table ───────────
+export const TableContent = memo(function TableContent({ el, editingCell, onCellInput }: {
+  el: TableElement;
+  editingCell?: [number, number] | null;
+  onCellInput?: (r: number, c: number, html: string) => void;
+}) {
+  const s = el.style;
+  const cw = el.colWidths.reduce((a, b) => a + b, 0) || 1;
+  const rh = el.rowHeights.reduce((a, b) => a + b, 0) || 1;
+  return (
+    <div style={{ width: '100%', height: '100%', borderRadius: s.radius, overflow: 'hidden', border: `${s.borderWidth}px solid ${s.borderColor}`, boxSizing: 'border-box', background: s.fill }}>
+      <table style={{ width: '100%', height: '100%', borderCollapse: 'collapse', tableLayout: 'fixed', fontFamily: fontStack(s.fontFamily), fontSize: s.fontSize, color: s.color }}>
+        <colgroup>{el.colWidths.map((w, i) => <col key={i} style={{ width: `${(w / cw) * 100}%` }} />)}</colgroup>
+        <tbody>
+          {el.cells.map((row, r) => {
+            const header = s.headerRow && r === 0;
+            const bg = header ? s.headerFill : s.altFill && r % 2 === (s.headerRow ? 0 : 1) ? s.altFill : s.fill;
+            return (
+              <tr key={r} style={{ height: `${((el.rowHeights[r] ?? 1) / rh) * 100}%` }}>
+                {row.map((cell, c) => {
+                  const editing = editingCell && editingCell[0] === r && editingCell[1] === c;
+                  return (
+                    <td
+                      key={c}
+                      data-cell={`${r}:${c}`}
+                      style={{
+                        background: bg,
+                        color: header ? s.headerColor : s.color,
+                        fontWeight: header ? 700 : 400,
+                        padding: s.padding,
+                        textAlign: s.align,
+                        verticalAlign: 'middle',
+                        borderRight: c < row.length - 1 ? `${s.borderWidth}px solid ${s.borderColor}` : undefined,
+                        borderBottom: r < el.cells.length - 1 ? `${s.borderWidth}px solid ${s.borderColor}` : undefined,
+                        overflow: 'hidden',
+                        wordBreak: 'break-word',
+                        lineHeight: 1.25,
+                      }}
+                    >
+                      {editing ? (
+                        <div
+                          contentEditable
+                          suppressContentEditableWarning
+                          className="cell-editor"
+                          ref={(n) => {
+                            if (n && !n.dataset.init) {
+                              n.dataset.init = '1';
+                              n.innerHTML = safeHtml(cell);
+                              n.focus();
+                              const sel = window.getSelection();
+                              sel?.selectAllChildren(n);
+                              sel?.collapseToEnd();
+                            }
+                          }}
+                          onInput={(e) => onCellInput?.(r, c, (e.target as HTMLDivElement).innerHTML)}
+                          style={{ outline: 'none', minHeight: '1em', cursor: 'text' }}
+                        />
+                      ) : (
+                        <div dangerouslySetInnerHTML={{ __html: safeHtml(cell) }} />
+                      )}
+                    </td>
+                  );
+                })}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+});
+
+// ─────────── chart ───────────
+const smoothPath = (pts: [number, number][]) => {
+  if (pts.length < 3) return 'M' + pts.map((p) => p.join(' ')).join(' L');
+  let d = `M${pts[0][0]} ${pts[0][1]}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i - 1] ?? pts[i];
+    const p1 = pts[i];
+    const p2 = pts[i + 1];
+    const p3 = pts[i + 2] ?? p2;
+    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
+    const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+    d += ` C${c1[0]} ${c1[1]} ${c2[0]} ${c2[1]} ${p2[0]} ${p2[1]}`;
+  }
+  return d;
+};
+
+const niceMax = (v: number) => {
+  if (v <= 0) return 1;
+  const p = 10 ** Math.floor(Math.log10(v));
+  const n = v / p;
+  return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p;
+};
+
+const fmt = (v: number) => (Math.abs(v) >= 1000 ? `${Math.round(v / 100) / 10}k` : String(Math.round(v * 10) / 10));
+
+export function ChartContent({ el, progress = 1 }: { el: ChartElement; progress?: number }) {
+  const o = el.options;
+  const W = el.width;
+  const H = el.height;
+  const fs = o.fontSize;
+  const g = Math.max(0, Math.min(1, o.growIn ? progress : 1));
+  const ease = 1 - (1 - g) ** 3;
+  const legendH = o.legend && el.chartType !== 'progress' ? fs * 2 : 0;
+  const titleH = o.title ? fs * 2 : 0;
+  const text = { fontFamily: fontStack(o.fontFamily), fontSize: fs, fill: o.textColor };
+  const series = el.series;
+  const labels = el.labels;
+
+  let body: React.ReactNode = null;
+  if (el.chartType === 'pie' || el.chartType === 'donut') {
+    const vals = series[0]?.values ?? [];
+    const total = vals.reduce((a, b) => a + Math.max(0, b), 0) || 1;
+    const cx = W / 2;
+    const cy = titleH + (H - titleH - legendH) / 2;
+    const r = Math.max(4, Math.min(W, H - titleH - legendH) / 2 - 4);
+    const hole = el.chartType === 'donut' ? r * o.donutHole : 0;
+    let a = -Math.PI / 2;
+    const colors = pieColors(series[0]?.color ?? '#7c3aed', vals.length);
+    body = vals.map((v, i) => {
+      const sweep = (Math.max(0, v) / total) * Math.PI * 2 * ease;
+      const a0 = a;
+      const a1 = a + sweep;
+      a = a1;
+      const large = sweep > Math.PI ? 1 : 0;
+      const p = (ang: number, rr: number) => `${cx + Math.cos(ang) * rr} ${cy + Math.sin(ang) * rr}`;
+      const d = hole
+        ? `M${p(a0, r)} A${r} ${r} 0 ${large} 1 ${p(a1, r)} L${p(a1, hole)} A${hole} ${hole} 0 ${large} 0 ${p(a0, hole)} Z`
+        : `M${cx} ${cy} L${p(a0, r)} A${r} ${r} 0 ${large} 1 ${p(a1, r)} Z`;
+      const mid = (a0 + a1) / 2;
+      return (
+        <g key={i}>
+          <path d={d} fill={colors[i]} stroke="#fff" strokeWidth={sweep > 0.01 ? 2 : 0} />
+          {o.values && sweep > 0.25 && (
+            <text x={cx + Math.cos(mid) * (hole ? (r + hole) / 2 : r * 0.62)} y={cy + Math.sin(mid) * (hole ? (r + hole) / 2 : r * 0.62)} textAnchor="middle" dominantBaseline="middle" style={{ ...text, fill: '#fff', fontWeight: 700 }}>
+              {Math.round((v / total) * 100)}%
+            </text>
+          )}
+        </g>
+      );
+    });
+  } else if (el.chartType === 'progress') {
+    const v = Math.max(0, Math.min(100, series[0]?.values[0] ?? 0));
+    const cx = W / 2;
+    const cy = H / 2;
+    const r = Math.min(W, H) / 2 - Math.min(W, H) * 0.08;
+    const sw = Math.min(W, H) * 0.1;
+    const c = 2 * Math.PI * r;
+    body = (
+      <g>
+        <circle cx={cx} cy={cy} r={r} fill="none" stroke={o.gridColor} strokeWidth={sw} />
+        <circle cx={cx} cy={cy} r={r} fill="none" stroke={series[0]?.color ?? '#7c3aed'} strokeWidth={sw} strokeLinecap="round" strokeDasharray={`${(c * v * ease) / 100} ${c}`} transform={`rotate(-90 ${cx} ${cy})`} />
+        <text x={cx} y={cy} textAnchor="middle" dominantBaseline="middle" style={{ ...text, fontSize: Math.min(W, H) * 0.22, fontWeight: 800 }}>{Math.round(v * ease)}%</text>
+      </g>
+    );
+  } else if (el.chartType === 'radar') {
+    const cx = W / 2;
+    const cy = titleH + (H - titleH - legendH) / 2;
+    const r = Math.min(W, H - titleH - legendH) / 2 - fs * 2;
+    const n = Math.max(3, labels.length);
+    const max = niceMax(Math.max(1, ...series.flatMap((s) => s.values)));
+    const pt = (i: number, v: number) => {
+      const a = -Math.PI / 2 + (i / n) * Math.PI * 2;
+      return [cx + Math.cos(a) * r * v, cy + Math.sin(a) * r * v] as [number, number];
+    };
+    body = (
+      <g>
+        {[0.25, 0.5, 0.75, 1].map((k) => (
+          <polygon key={k} points={Array.from({ length: n }, (_, i) => pt(i, k).join(',')).join(' ')} fill="none" stroke={o.gridColor} />
+        ))}
+        {labels.map((l, i) => {
+          const [x, y] = pt(i, 1.12);
+          return <text key={i} x={x} y={y} textAnchor="middle" dominantBaseline="middle" style={text}>{l}</text>;
+        })}
+        {series.map((s, si) => (
+          <polygon key={si} points={labels.map((_, i) => pt(i, ((s.values[i] ?? 0) / max) * ease).join(',')).join(' ')} fill={s.color} fillOpacity={0.25} stroke={s.color} strokeWidth={3} />
+        ))}
+      </g>
+    );
+  } else {
+    // cartesian charts
+    const horiz = el.chartType === 'hbar';
+    const stacked = el.chartType === 'stacked';
+    const left = o.axisLabels ? (horiz ? fs * 5 : fs * 3) : 8;
+    const bottom = o.axisLabels ? fs * 1.8 : 8;
+    const top = titleH + fs * 0.6;
+    const right = fs;
+    const pw = Math.max(10, W - left - right);
+    const ph = Math.max(10, H - top - bottom - legendH);
+    const n = labels.length || 1;
+    const maxV = niceMax(Math.max(1, ...(stacked ? labels.map((_, i) => series.reduce((a, s) => a + Math.max(0, s.values[i] ?? 0), 0)) : series.flatMap((s) => s.values))));
+    const grid = [0, 0.25, 0.5, 0.75, 1];
+    const parts: React.ReactNode[] = [];
+    if (o.grid) {
+      grid.forEach((k, i) =>
+        parts.push(horiz
+          ? <line key={`g${i}`} x1={left + pw * k} x2={left + pw * k} y1={top} y2={top + ph} stroke={o.gridColor} />
+          : <line key={`g${i}`} x1={left} x2={left + pw} y1={top + ph * (1 - k)} y2={top + ph * (1 - k)} stroke={o.gridColor} />),
+      );
+    }
+    if (o.axisLabels) {
+      grid.forEach((k, i) =>
+        parts.push(horiz
+          ? <text key={`v${i}`} x={left + pw * k} y={top + ph + fs * 1.3} textAnchor="middle" style={{ ...text, fontSize: fs * 0.8 }}>{fmt(maxV * k)}</text>
+          : <text key={`v${i}`} x={left - 8} y={top + ph * (1 - k)} textAnchor="end" dominantBaseline="middle" style={{ ...text, fontSize: fs * 0.8 }}>{fmt(maxV * k)}</text>),
+      );
+      labels.forEach((l, i) =>
+        parts.push(horiz
+          ? <text key={`l${i}`} x={left - 8} y={top + (ph / n) * (i + 0.5)} textAnchor="end" dominantBaseline="middle" style={text}>{l}</text>
+          : <text key={`l${i}`} x={left + (pw / n) * (i + 0.5)} y={top + ph + fs * 1.3} textAnchor="middle" style={text}>{l}</text>),
+      );
+    }
+    if (el.chartType === 'line' || el.chartType === 'area') {
+      series.forEach((s, si) => {
+        const pts = labels.map((_, i) => [left + (pw / Math.max(1, n - 1)) * i, top + ph - (ph * Math.max(0, s.values[i] ?? 0) * ease) / maxV] as [number, number]);
+        if (n === 1) pts[0][0] = left + pw / 2;
+        const d = o.smooth ? smoothPath(pts) : 'M' + pts.map((p) => p.join(' ')).join(' L');
+        if (el.chartType === 'area') parts.push(<path key={`a${si}`} d={`${d} L${pts[pts.length - 1][0]} ${top + ph} L${pts[0][0]} ${top + ph} Z`} fill={s.color} fillOpacity={0.22} />);
+        parts.push(<path key={`s${si}`} d={d} fill="none" stroke={s.color} strokeWidth={Math.max(2, fs / 5)} strokeLinecap="round" strokeLinejoin="round" />);
+        pts.forEach((p, i) => {
+          parts.push(<circle key={`p${si}-${i}`} cx={p[0]} cy={p[1]} r={Math.max(3, fs / 4)} fill="#fff" stroke={s.color} strokeWidth={Math.max(2, fs / 7)} />);
+          if (o.values) parts.push(<text key={`t${si}-${i}`} x={p[0]} y={p[1] - fs * 0.7} textAnchor="middle" style={{ ...text, fontSize: fs * 0.8, fontWeight: 600 }}>{fmt(s.values[i] ?? 0)}</text>);
+        });
+      });
+    } else {
+      const groupSize = (horiz ? ph : pw) / n;
+      const inner = groupSize * 0.72;
+      const bw = stacked ? inner : inner / Math.max(1, series.length);
+      labels.forEach((_, i) => {
+        let acc = 0;
+        series.forEach((s, si) => {
+          const v = Math.max(0, s.values[i] ?? 0) * ease;
+          const len = ((horiz ? pw : ph) * v) / maxV;
+          const offset = (horiz ? top : left) + groupSize * i + (groupSize - inner) / 2 + (stacked ? 0 : bw * si);
+          const rr = Math.min(o.barRadius, bw / 2, len / 2);
+          const key = `b${i}-${si}`;
+          if (horiz) {
+            const x = left + ((acc * pw) / maxV);
+            parts.push(<rect key={key} x={x} y={offset} width={Math.max(0, len)} height={bw * 0.92} rx={rr} fill={s.color} />);
+            if (o.values && v > 0) parts.push(<text key={key + 't'} x={x + len + 6} y={offset + bw * 0.46} dominantBaseline="middle" style={{ ...text, fontSize: fs * 0.8, fontWeight: 600 }}>{fmt(s.values[i] ?? 0)}</text>);
+          } else {
+            const y = top + ph - ((acc * ph) / maxV) - len;
+            parts.push(<rect key={key} x={offset} y={y} width={bw * 0.92} height={Math.max(0, len)} rx={rr} fill={s.color} />);
+            if (o.values && v > 0) parts.push(<text key={key + 't'} x={offset + bw * 0.46} y={y - 6} textAnchor="middle" style={{ ...text, fontSize: fs * 0.8, fontWeight: 600 }}>{fmt(s.values[i] ?? 0)}</text>);
+          }
+          if (stacked) acc += Math.max(0, s.values[i] ?? 0) * ease;
+        });
+      });
+    }
+    body = parts;
+  }
+
+  const legendItems = el.chartType === 'pie' || el.chartType === 'donut'
+    ? labels.map((l, i) => ({ name: l, color: pieColors(series[0]?.color ?? '#7c3aed', labels.length)[i] }))
+    : series.map((s) => ({ name: s.name, color: s.color }));
+  return (
+    <svg width="100%" height="100%" viewBox={`0 0 ${W} ${H}`} style={{ display: 'block', overflow: 'visible' }}>
+      {o.title && <text x={W / 2} y={fs * 1.1} textAnchor="middle" style={{ ...text, fontWeight: 700, fontSize: fs * 1.15 }}>{o.title}</text>}
+      {body}
+      {legendH > 0 && (
+        <g transform={`translate(0 ${H - fs * 0.6})`}>
+          {(() => {
+            const itemW = legendItems.map((li) => fs * 1.6 + li.name.length * fs * 0.6 + fs);
+            const total = itemW.reduce((a, b) => a + b, 0);
+            let x = Math.max(0, (W - total) / 2);
+            return legendItems.map((li, i) => {
+              const g = (
+                <g key={i} transform={`translate(${x} 0)`}>
+                  <rect y={-fs * 0.75} width={fs * 0.9} height={fs * 0.9} rx={fs * 0.2} fill={li.color} />
+                  <text x={fs * 1.3} y={0} style={{ ...text, fontSize: fs * 0.9 }}>{li.name}</text>
+                </g>
+              );
+              x += itemW[i];
+              return g;
+            });
+          })()}
+        </g>
+      )}
+    </svg>
+  );
+}
+
+const PIE_EXTRA = ['#ec4899', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6', '#ef4444', '#14b8a6', '#f97316', '#6366f1', '#84cc16'];
+export function pieColors(first: string, n: number) {
+  return Array.from({ length: n }, (_, i) => (i === 0 ? first : PIE_EXTRA[(i - 1) % PIE_EXTRA.length]));
+}
+
+export type { DesignElement };
+export { fillToCss };
