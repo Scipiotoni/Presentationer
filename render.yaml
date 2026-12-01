@@ -6,7 +6,7 @@
 #   (see README → "Free hosting").
 services:
   - type: web
-    name: presentationer
+    name: vela-studio
     runtime: node
     plan: free
     region: frankfurt
