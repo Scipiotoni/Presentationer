@@ -309,6 +309,15 @@ export interface Animation {
   textMode?: 'whole' | 'line' | 'word' | 'letter';
   stagger?: number; // ms between text units
   path?: MotionPath;
+  disabled?: boolean; // kept but skipped everywhere (editor, presenting, exports)
+}
+
+/** A pause point on a page's timeline: playback freezes here until a key press / click. */
+export interface PageStop {
+  id: ID;
+  t: number; // ms from page start
+  label?: string;
+  hold?: number; // ms the exported video holds this frame (0 = no pause in exports)
 }
 
 export type TransitionType =
@@ -333,6 +342,7 @@ export interface Page {
   notes: string;
   hidden?: boolean;
   advance?: 'click' | 'auto'; // presentation: wait for click or auto advance after duration
+  stops?: PageStop[];
 }
 
 export interface CustomFont {

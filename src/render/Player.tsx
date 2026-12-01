@@ -4,13 +4,22 @@ import { PageView } from './PageView';
 import { TransitionView } from './TransitionView';
 import { buildSchedule } from '../lib/animation/engine';
 import { ensureDesignFonts } from '../lib/fonts';
+import { sortedStops } from '../lib/stops';
 
 export interface PlayerHandle {
   next: () => void;
   prev: () => void;
   goTo: (index: number) => void;
   restart: () => void;
-  state: () => { page: number; step: number; steps: number };
+  state: () => PlayerState;
+}
+
+export interface PlayerState {
+  page: number;
+  step: number;
+  steps: number;
+  /** Waiting at a pause point for a key press or click. */
+  holding: boolean;
 }
 
 export interface PlayerProps {
@@ -22,7 +31,7 @@ export interface PlayerProps {
   /** Auto-advance pages after their duration (always true in auto mode). */
   autoAdvance?: boolean;
   fit: { width: number; height: number };
-  onChange?: (s: { page: number; step: number; steps: number }) => void;
+  onChange?: (s: PlayerState) => void;
   skipHidden?: boolean;
   paused?: boolean;
 }
@@ -47,9 +56,15 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(
   const [overrides, setOverrides] = useState<Record<string, { hidden?: boolean }>>({});
   const [trans, setTrans] = useState<TransitionState | null>(null);
   const [now, setNow] = useState(() => performance.now());
+  /** Pause points already released during this visit of the page. */
+  const [passed, setPassed] = useState<string[]>([]);
   const pausedAt = useRef<number | null>(null);
   const page = pages[pageIdx] ?? pages[0];
-  const t = now - pageStart;
+  const rawT = now - pageStart;
+  const stops = useMemo(() => sortedStops(page), [page]);
+  // Playback freezes at the first pause point it reaches until next() releases it.
+  const hold = stops.find((s) => s.t <= rawT && !passed.includes(s.id)) ?? null;
+  const t = hold ? hold.t : rawT;
   const schedule = useMemo(
     () => buildSchedule(page, mode === 'steps' ? stepStarts : null, triggers),
     [page, mode, stepStarts, triggers],
@@ -87,6 +102,8 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(
     setPageIdx(idx);
     setOverrides({});
     setTriggers({});
+    // Stepping backwards shows the finished page, so its pauses count as done.
+    setPassed(final ? (target.stops ?? []).map((s) => s.id) : []);
     if (final) {
       // Show the page in its finished state (used when stepping backwards).
       const s = buildSchedule(target);
@@ -106,7 +123,15 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(
     return np >= 0 ? visible[np] : -1;
   };
 
+  const release = useCallback(() => {
+    if (!hold) return false;
+    setPassed((p) => [...p, hold.id]);
+    setPageStart(performance.now() - hold.t);
+    return true;
+  }, [hold]);
+
   const next = useCallback(() => {
+    if (release()) return;
     if (mode === 'steps' && step < schedule.stepCount) {
       setStepStarts((s) => [...s, performance.now() - pageStart]);
       return;
@@ -114,7 +139,7 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(
     const n = nextPageIndex(1);
     if (n >= 0) enterPage(n);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, step, schedule.stepCount, pageStart, enterPage, visible, pageIdx, loop]);
+  }, [release, mode, step, schedule.stepCount, pageStart, enterPage, visible, pageIdx, loop]);
 
   const prev = useCallback(() => {
     if (mode === 'steps' && step > 0) {
@@ -128,15 +153,33 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(
 
   const goTo = useCallback((i: number) => enterPage(Math.max(0, Math.min(pages.length - 1, i))), [enterPage, pages.length]);
   const restart = useCallback(() => enterPage(pageIdx, false), [enterPage, pageIdx]);
+  const holding = !!hold;
 
-  useImperativeHandle(ref, () => ({ next, prev, goTo, restart, state: () => ({ page: pageIdx, step, steps: schedule.stepCount }) }), [next, prev, goTo, restart, pageIdx, step, schedule.stepCount]);
+  useImperativeHandle(ref, () => ({ next, prev, goTo, restart, state: () => ({ page: pageIdx, step, steps: schedule.stepCount, holding }) }), [next, prev, goTo, restart, pageIdx, step, schedule.stepCount, holding]);
 
-  useEffect(() => { onChange?.({ page: pageIdx, step, steps: schedule.stepCount }); }, [pageIdx, step, schedule.stepCount, onChange]);
+  useEffect(() => { onChange?.({ page: pageIdx, step, steps: schedule.stepCount, holding }); }, [pageIdx, step, schedule.stepCount, holding, onChange]);
+
+  // While waiting at a pause point, any key continues. Runs before the page's own key handlers
+  // so the same key press doesn't also advance a click step. Back / exit keys keep their meaning.
+  useEffect(() => {
+    if (!holding || paused) return;
+    const k = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+      if (['Shift', 'Control', 'Alt', 'Meta', 'Escape', 'Tab', 'CapsLock', 'ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(e.key)) return;
+      const tgt = e.target as HTMLElement | null;
+      if (tgt && (tgt.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(tgt.tagName))) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      release();
+    };
+    window.addEventListener('keydown', k, true);
+    return () => window.removeEventListener('keydown', k, true);
+  }, [holding, paused, release]);
 
   // Auto advance.
   const auto = mode === 'auto' || autoAdvance || page.advance === 'auto';
   useEffect(() => {
-    if (!auto || paused) return;
+    if (!auto || paused || hold) return;
     const allStepsDone = mode === 'auto' || step >= schedule.stepCount;
     if (allStepsDone && t >= page.duration) {
       const n = nextPageIndex(1);
@@ -149,7 +192,7 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(
       if (due !== undefined && t >= due) setStepStarts((s) => [...s, t]);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [t, auto, paused]);
+  }, [t, auto, paused, hold]);
 
   if (trans && now - trans.start >= pages[pageIdx].transition.duration) setTimeout(() => setTrans(null), 0);
 
@@ -192,14 +235,23 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(
           toTime={t}
           progress={(now - trans.start) / page.transition.duration}
           transition={page.transition}
-          toProps={{ schedule, overrides, interactive: true, onInteraction, playing: !paused }}
+          toProps={{ schedule, overrides, interactive: true, onInteraction, playing: !paused && !hold }}
         />
       ) : (
-        <PageView design={design} page={page} time={t} animate schedule={schedule} interactive onInteraction={onInteraction} overrides={overrides} playing={!paused} />
+        <PageView design={design} page={page} time={t} animate schedule={schedule} interactive onInteraction={onInteraction} overrides={overrides} playing={!paused && !hold} />
       )}
     </div>
   );
-  return <div className="present-stage" style={{ width: design.width * scale, height: design.height * scale, overflow: 'hidden' }}>{stage}</div>;
+  return (
+    <div className="present-stage" style={{ width: design.width * scale, height: design.height * scale, overflow: 'hidden', position: 'relative' }}>
+      {stage}
+      {hold && !paused && (
+        <div className="hold-overlay" onClick={(e) => { e.stopPropagation(); release(); }}>
+          <span className="hold-pill">{hold.label ? <b>{hold.label} · </b> : null}Press any key or click to continue</span>
+        </div>
+      )}
+    </div>
+  );
 });
 
 /** Measures an element's size (for fitting the player). */

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, X, Maximize, Minimize, MonitorSpeaker, Pointer, Square, Grid3x3 } from 'lucide-react';
 import type { Design } from '../lib/types';
-import { Player, useBoxSize, type PlayerHandle } from '../render/Player';
+import { Player, useBoxSize, type PlayerHandle, type PlayerState } from '../render/Player';
 import { PageThumb } from '../render/PageView';
 import { uid, formatTime } from '../lib/util';
 
@@ -22,7 +22,7 @@ type Msg =
 export function PresentMode({ design, startPage = 0, onExit, autoplay, title = 'Presentation' }: PresentProps) {
   const playerRef = useRef<PlayerHandle>(null);
   const [boxRef, size] = useBoxSize<HTMLDivElement>();
-  const [state, setState] = useState({ page: startPage, step: 0, steps: 0 });
+  const [state, setState] = useState<PlayerState>({ page: startPage, step: 0, steps: 0, holding: false });
   const [laser, setLaser] = useState(false);
   const [laserPos, setLaserPos] = useState<{ x: number; y: number } | null>(null);
   const [black, setBlack] = useState<null | '#000' | '#fff'>(null);
@@ -68,7 +68,7 @@ export function PresentMode({ design, startPage = 0, onExit, autoplay, title = '
     return () => c.close();
   }, [design, title]);
 
-  const onChange = useCallback((s: { page: number; step: number; steps: number }) => {
+  const onChange = useCallback((s: PlayerState) => {
     setState(s);
     chan.current?.postMessage({ type: 'state', ...s, startedAt: startedAt.current } satisfies Msg);
   }, []);
@@ -139,7 +139,7 @@ export function PresentMode({ design, startPage = 0, onExit, autoplay, title = '
       )}
       <div className={`present-ui ${showUi ? 'show' : ''}`} onClick={(e) => e.stopPropagation()}>
         <button className="ibtn" title="Previous (←)" onClick={() => playerRef.current?.prev()}><ChevronLeft size={18} /></button>
-        <span>{design.pages.slice(0, state.page + 1).filter((p) => !p.hidden).length} / {total}{state.steps ? ` · ${state.step}/${state.steps}` : ''}</span>
+        <span>{design.pages.slice(0, state.page + 1).filter((p) => !p.hidden).length} / {total}{state.steps ? ` · ${state.step}/${state.steps}` : ''}{state.holding ? ' · paused' : ''}</span>
         <button className="ibtn" title="Next (→ / space / click)" onClick={() => playerRef.current?.next()}><ChevronRight size={18} /></button>
         <button className={`ibtn ${laser ? 'active' : ''}`} title="Laser pointer (L)" onClick={() => setLaser(!laser)}><Pointer size={16} /></button>
         <button className="ibtn" title="Black screen (B)" onClick={() => setBlack('#000')}><Square size={16} /></button>

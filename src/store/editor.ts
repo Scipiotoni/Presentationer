@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { produce, type Draft } from 'immer';
 import type {
-  Animation, AnimProp, Design, DesignElement, GroupElement, Keyframe, Page, Presence, Role,
+  Animation, AnimProp, Design, DesignElement, GroupElement, Keyframe, Page, PageStop, Presence, Role,
 } from '../lib/types';
 import { clonePage, cloneElement, groupOf, newAnimation, newPage } from '../lib/defaults';
 import { absBox, boxAabb, elementChain, fitGroup, localFromAbs, unionRect, type Box, type Rect } from '../lib/geometry';
@@ -42,6 +42,11 @@ export interface EditorState {
   playhead: number;
   playing: boolean;
   timelineOpen: boolean;
+  timelineMode: 'page' | 'video';
+  /** Show animation effects on the canvas while editing. */
+  animPreview: boolean;
+  /** Id of the pause point playback is currently waiting at. */
+  heldStop: string | null;
   autoKey: boolean;
   selectedAnimId: string | null;
   selectedKf: { elId: string; prop: AnimProp; id: string } | null;
@@ -74,6 +79,11 @@ interface Actions {
 
   page: () => Page;
   setPage: (id: string) => void;
+  /** Moves to a page keeping playback running (whole-design / video timeline). */
+  seekGlobal: (time: number) => void;
+  addStop: (t?: number) => void;
+  updateStop: (id: string, patch: Partial<PageStop>, merge?: string) => void;
+  removeStop: (id: string) => void;
   addPage: (afterId?: string, page?: Page) => string;
   duplicatePage: (id: string) => void;
   deletePage: (id: string) => void;
@@ -106,6 +116,15 @@ interface Actions {
   updateKeyframe: (elId: string, prop: AnimProp, id: string, patch: Partial<Keyframe>, merge?: string) => void;
   removeKeyframe: (elId: string, prop: AnimProp, id: string) => void;
   clearKeyframes: (elId: string, prop?: AnimProp) => void;
+}
+
+export function globalOffset(design: Design, pageId: string) {
+  let acc = 0;
+  for (const p of design.pages) {
+    if (p.id === pageId) return acc;
+    acc += p.duration;
+  }
+  return 0;
 }
 
 export type EditorStore = EditorState & Actions;
@@ -169,6 +188,9 @@ export const useEditor = create<EditorStore>()((set, get) => ({
   playhead: 0,
   playing: false,
   timelineOpen: false,
+  timelineMode: 'page',
+  animPreview: true,
+  heldStop: null,
   autoKey: false,
   selectedAnimId: null,
   selectedKf: null,
@@ -259,7 +281,46 @@ export const useEditor = create<EditorStore>()((set, get) => ({
     const s = get();
     return s.design.pages.find((p) => p.id === s.pageId) ?? s.design.pages[0];
   },
-  setPage: (id) => set({ pageId: id, selection: [], editingTextId: null, cropId: null, enteredGroup: null, selectedAnimId: null, selectedKf: null, playhead: 0, playing: false }),
+  setPage: (id) => set({ pageId: id, selection: [], editingTextId: null, cropId: null, enteredGroup: null, selectedAnimId: null, selectedKf: null, playhead: 0, playing: false, heldStop: null }),
+  seekGlobal: (time) => {
+    const s = get();
+    let acc = 0;
+    const pages = s.design.pages;
+    for (let i = 0; i < pages.length; i++) {
+      const p = pages[i];
+      if (time < acc + p.duration || i === pages.length - 1) {
+        const local = clamp(time - acc, 0, p.duration);
+        if (p.id === s.pageId) set({ playhead: local });
+        else set({ pageId: p.id, playhead: local, selection: [], editingTextId: null, cropId: null, enteredGroup: null, selectedAnimId: null, selectedKf: null });
+        return;
+      }
+      acc += p.duration;
+    }
+  },
+  addStop: (t) => {
+    const s = get();
+    const time = Math.round(t ?? s.playhead);
+    s.updatePage((p) => {
+      p.stops ??= [];
+      if (p.stops.some((x) => Math.abs(x.t - time) < 50)) return;
+      p.stops.push({ id: uid(), t: time, hold: 0 });
+      p.stops.sort((a, b) => a.t - b.t);
+    });
+  },
+  updateStop: (id, patch, merge) =>
+    get().updatePage((p) => {
+      const st = p.stops?.find((x) => x.id === id);
+      if (!st) return;
+      Object.assign(st, patch);
+      if (patch.t !== undefined) {
+        st.t = clamp(Math.round(st.t), 0, p.duration);
+        p.stops!.sort((a, b) => a.t - b.t);
+      }
+    }, merge),
+  removeStop: (id) =>
+    get().updatePage((p) => {
+      p.stops = (p.stops ?? []).filter((x) => x.id !== id);
+    }),
   addPage: (afterId, page) => {
     const p = page ?? newPage({ background: get().page()?.background ?? { type: 'solid', color: '#ffffff' } });
     get().commit((d) => {

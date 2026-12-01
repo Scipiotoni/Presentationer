@@ -98,6 +98,11 @@ The database is snapshotted a few seconds after each change and on shutdown, and
 - **Keyframe timeline**: animate X, Y, width, height, rotation, opacity, scale, skew, blur, brightness, saturation, hue, fill colour, text colour and corner radius. Each keyframe has its own easing. Turn on Auto-key to record keyframes by dragging elements on the canvas, then drag diamonds and animation blocks on the timeline.
 - **Motion paths**: built-in presets (arc, circle, wave, zigzag, figure 8, spiral, heart and others) or draw your own. Paths can be smoothed, closed and set to orient the element along the path, and their points can be edited on the canvas.
 - **Element timing**: make elements appear and disappear at exact times.
+- **Video timeline**: switch the timeline from *Page* to *Video* to edit the whole design like a video. Every page becomes a clip on one timeline. You can scrub and play across pages, transitions included, and drag a clip's right edge to change that page's length.
+- **Pause points**: drop a pause on the timeline with *Pause here* (or press `M`). Playback freezes at that moment until you press a key or click: in the editor, when presenting, and in share links and embeds. Pauses can have a label, and you can drag them to move them. A video file can't wait for a key, so in exported MP4s each pause holds its frame for a time you choose (0 means no pause in the file).
+- **Turn animations on and off while editing**:
+  - The *Effects* switch on the timeline (or the `A` key) shows or hides animation effects on the canvas while you edit. Play always shows them.
+  - Each animation also has its own on/off toggle, and "All off / All on" applies to the whole page. Animations that are turned off keep their settings but aren't played or exported.
 - **Magic animate**: animate a whole page in one click using 12 styles.
 - **18 page transitions**, including Morph (smart-animates elements that match between pages), 3D cube and flip, iris, push, stack and glitch.
 
@@ -125,7 +130,7 @@ The database is snapshotted a few seconds after each change and on shutdown, and
 ### Presenting
 - Full-screen presentation with click builds, keyboard and click navigation, a laser pointer, black or white screen, a slide grid, and jumping to a slide by typing its number and pressing Enter.
 - **Presenter view** opens in a second window with speaker notes, a timer, and the current and next slide. It stays in sync over `BroadcastChannel`.
-- Autoplay mode plays the design like a video, with loop and auto-advance.
+- Autoplay mode plays the design like a video, with loop and auto-advance. Pause points wait for a key press or click before continuing.
 
 ### Free asset library
 - About **50,000 open-source icons, stickers, illustrations and logos are bundled offline**, searchable server-side. Sets include Lucide, Tabler, Phosphor, Material Design, Carbon, Font Awesome, IconPark, Game Icons, Health Icons, Fluent Emoji, Streamline, Flat Color, Circle Flags, Logos and Simple Icons. Each set's licence is shown in the panel.

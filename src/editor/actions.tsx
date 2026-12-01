@@ -156,6 +156,13 @@ export function useShortcuts(opts: { onPresent: () => void; onSave: () => void; 
       const mod = e.metaKey || e.ctrlKey;
       const k = e.key.toLowerCase();
       const ro = st.readOnly;
+      // Playback waiting at a pause point: any key continues, Escape stops.
+      if (st.playing && st.heldStop && !mod && !e.altKey && !['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'Tab'].includes(e.key)) {
+        e.preventDefault();
+        if (e.key === 'Escape') st.set({ playing: false, heldStop: null });
+        else if (!e.repeat) st.set({ heldStop: null });
+        return;
+      }
       if (mod && k === 'z') { e.preventDefault(); if (e.shiftKey) st.redo(); else st.undo(); return; }
       if (mod && k === 'y') { e.preventDefault(); st.redo(); return; }
       if (mod && k === 's') { e.preventDefault(); opts.onSave(); return; }
@@ -209,7 +216,12 @@ export function useShortcuts(opts: { onPresent: () => void; onSave: () => void; 
       if (k === 'v') st.set({ tool: 'select' });
       if (k === 'h') st.set({ tool: 'hand' });
       if (k === 'p') st.set({ tool: st.tool === 'draw' ? 'select' : 'draw', leftTab: 'draw' });
-      if (k === 'k') st.set({ playing: !st.playing, timelineOpen: true });
+      if (k === 'k') st.set({ playing: !st.playing, heldStop: null, timelineOpen: true });
+      if (k === 'a') {
+        st.set({ animPreview: !st.animPreview });
+        toast(st.animPreview ? 'Animations hidden while editing (Play still plays them)' : 'Animations shown while editing', 'info', 1600);
+      }
+      if (k === 'm' && st.timelineOpen) { st.addStop(); toast('Pause added at the playhead', 'info', 1200); }
       if (k === 'n') st.addPage(st.pageId);
     };
     const paste = (e: ClipboardEvent) => {
@@ -265,6 +277,9 @@ export const SHORTCUTS: [string, string][] = [
   ['P', 'Draw tool'],
   ['V / H / Space', 'Select / pan'],
   ['K', 'Play / pause timeline'],
+  ['Any key (while paused at a pause point)', 'Continue playback'],
+  ['M', 'Add a pause at the playhead'],
+  ['A', 'Show / hide animations while editing'],
   ['N', 'New page'],
   [`${modKey}+Enter or F5`, 'Present'],
   [`${modKey}+ + / - / 0 / 1`, 'Zoom in / out / fit / 100%'],

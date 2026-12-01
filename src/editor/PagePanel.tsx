@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Copy, Trash2, EyeOff, Eye, Plus, Maximize } from 'lucide-react';
+import { Copy, Trash2, EyeOff, Eye, Plus, Maximize, Flag } from 'lucide-react';
 import { useEditor } from '../store/editor';
 import type { TransitionType } from '../lib/types';
 import { NumberField, Seg, Toggle, Field } from '../ui/ui';
@@ -31,6 +31,8 @@ export function PagePanel() {
   const [scaleContent, setScaleContent] = useState(true);
   const t = page.transition;
   const contentEnd = pageContentEnd(page);
+  const animPreview = useEditor((s) => s.animPreview);
+  const stops = page.stops ?? [];
 
   const resize = (nw: number, nh: number) => {
     const sx = nw / design.width;
@@ -76,12 +78,32 @@ export function PagePanel() {
         <input className="input" placeholder="Page title (optional)" value={page.name ?? ''} onChange={(e) => st.updatePage((p) => { p.name = e.target.value || undefined; }, 'pname')} onKeyDown={(e) => e.stopPropagation()} style={{ marginBottom: 8 }} />
         <Field label="Background"><FillInput value={page.background} backgrounds onChange={(f) => st.updatePage((p) => { p.background = f; }, 'bg')} {...g} /></Field>
         <Field label="Duration">
-          <NumberField value={page.duration / 1000} unit="s" min={0.5} step={0.5} precision={1} onChange={(v) => st.updatePage((p) => { p.duration = Math.round(v * 1000); }, 'pdur')} {...g} />
+          <NumberField value={page.duration / 1000} unit="s" min={0.5} step={0.5} precision={1} onChange={(v) => st.updatePage((p) => { p.duration = Math.round(v * 1000); p.stops?.forEach((x) => { x.t = Math.min(x.t, p.duration); }); }, 'pdur')} {...g} />
           {contentEnd > page.duration && <button className="btn sm" title="Make the page long enough for its animations" onClick={() => st.updatePage((p) => { p.duration = Math.ceil((contentEnd + 800) / 500) * 500; })}>Fit</button>}
         </Field>
         <Field label="Advance">
           <Seg value={page.advance ?? 'click'} onChange={(advance) => st.updatePage((p) => { p.advance = advance; })} options={[{ value: 'click', label: 'On click' }, { value: 'auto', label: 'Auto' }]} />
         </Field>
+      </Sect>
+      <Sect
+        title={`Pause points${stops.length ? ` (${stops.length})` : ''}`}
+        action={<button className="ibtn sm" title="Add a pause at the playhead (M)" onClick={() => { st.addStop(); st.set({ timelineOpen: true }); }}><Plus size={14} /></button>}
+      >
+        {!stops.length && (
+          <div className="small muted" style={{ lineHeight: 1.45 }}>
+            A pause point freezes the page at that moment until you press a key or click — when presenting, previewing, and in share links. Add one at the playhead with <b>Pause here</b> in the timeline, or press <b>M</b>.
+          </div>
+        )}
+        {stops.map((x, i) => (
+          <div key={x.id} className="row" style={{ marginBottom: 6, gap: 4 }}>
+            <Flag size={13} color="#f97316" fill="#f97316" style={{ flex: 'none' }} />
+            <NumberField value={x.t / 1000} unit="s" min={0} max={page.duration / 1000} step={0.1} precision={2} onChange={(v) => st.updateStop(x.id, { t: v * 1000 }, 'stopt' + x.id)} width={74} title="When the pause happens" />
+            <input className="input" style={{ flex: 1, minWidth: 0, height: 28 }} placeholder={`Pause ${i + 1}`} value={x.label ?? ''} maxLength={60} onChange={(e) => st.updateStop(x.id, { label: e.target.value || undefined }, 'stoplabel' + x.id)} onKeyDown={(e) => e.stopPropagation()} />
+            <NumberField value={(x.hold ?? 0) / 1000} unit="s" min={0} max={600} step={0.5} precision={1} onChange={(v) => st.updateStop(x.id, { hold: Math.round(v * 1000) }, 'stophold' + x.id)} width={64} title="In exported videos, hold the frame this long (a file can't wait for a key)" />
+            <button className="ibtn sm" title="Remove pause" onClick={() => st.removeStop(x.id)}><Trash2 size={13} /></button>
+          </div>
+        ))}
+        {stops.length > 0 && <div className="small muted">Last field: how long exported videos hold the frame (0 = no pause in the file).</div>}
       </Sect>
       <Sect title="Transition into this page">
         <div className="grid3" style={{ marginBottom: 8 }}>
@@ -122,6 +144,7 @@ export function PagePanel() {
         <Field label="Scale content"><Toggle on={scaleContent} onChange={setScaleContent} /></Field>
       </Sect>
       <Sect title="Canvas & playback">
+        <Field label="Animations"><Toggle on={animPreview} onChange={(v) => st.set({ animPreview: v })} title="Show animation effects on the canvas while editing with the timeline open (A). Play always shows them." /></Field>
         <Field label="Snap"><Toggle on={design.settings.snap} onChange={(v) => st.commit((d) => { d.settings.snap = v; })} title="Smart guides & snapping" /></Field>
         <Field label="Grid"><Toggle on={design.settings.grid} onChange={(v) => st.commit((d) => { d.settings.grid = v; })} />
           {design.settings.grid && <NumberField value={design.settings.gridSize} min={4} onChange={(v) => st.commit((d) => { d.settings.gridSize = v; }, { merge: 'grid' })} unit="px" />}

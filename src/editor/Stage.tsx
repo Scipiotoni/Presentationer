@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  Copy, Lock, MoreHorizontal, RotateCw, Sparkles, Trash2, Unlock, ZoomIn, ZoomOut, MousePointer2, Hand, Pencil, Check, X,
+  Copy, Lock, MoreHorizontal, RotateCw, Sparkles, Trash2, Unlock, ZoomIn, ZoomOut, MousePointer2, Hand, Pencil, Check, X, Pause,
 } from 'lucide-react';
 import { useEditor, type EditorStore } from '../store/editor';
 import { PageView } from '../render/PageView';
+import { TransitionView } from '../render/TransitionView';
 import { ShapeContent, TableContent } from '../render/content';
 import { TextEditor } from './TextEditor';
 import { absBox, boxAabb, rectIntersects, rotatePt, scaleElementContent, unionRect, type Box, type Rect } from '../lib/geometry';
@@ -61,6 +62,9 @@ export function Stage() {
   const timelineOpen = useEditor((s) => s.timelineOpen);
   const previewAnim = useEditor((s) => s.previewAnim);
   const previewStart = useEditor((s) => s.previewStart);
+  const animPreview = useEditor((s) => s.animPreview);
+  const timelineMode = useEditor((s) => s.timelineMode);
+  const heldStop = useEditor((s) => s.heldStop);
   const tool = useEditor((s) => s.tool);
   const hoverId = useEditor((s) => s.hoverId);
   const guides = useEditor((s) => s.guides);
@@ -170,13 +174,22 @@ export function Stage() {
   }, []);
 
   // ─────────── animation state shown on canvas ───────────
-  const animate = playing || timelineOpen || !!previewAnim;
+  // Playback always animates; while editing, the timeline shows effects only if the preview toggle is on.
+  const animate = playing || !!previewAnim || (timelineOpen && animPreview);
   const previewPage: Page = useMemo(() => {
     if (!previewAnim) return page;
     return { ...page, animations: [{ ...previewAnim, start: 'afterPrevious', delay: 0 }] };
   }, [page, previewAnim]);
   const schedule = useMemo(() => (animate ? buildSchedule(previewPage) : null), [animate, previewPage]);
   const time = previewAnim ? Math.max(0, now - previewStart - 150) : playhead;
+  // Video timeline: play the transition from the previous page over the start of this one.
+  const prevPage = useMemo(() => {
+    const i = design.pages.findIndex((p) => p.id === page.id);
+    return i > 0 ? design.pages[i - 1] : null;
+  }, [design.pages, page.id]);
+  const showTransition = playing && timelineOpen && timelineMode === 'video' && !previewAnim && !!prevPage
+    && page.transition.type !== 'none' && playhead < page.transition.duration;
+  const heldLabel = heldStop ? page.stops?.find((s) => s.id === heldStop)?.label : undefined;
 
   // ─────────── text auto-height ───────────
   useLayoutEffect(() => {
@@ -257,6 +270,7 @@ export function Stage() {
     if (e.button === 1 || spaceDown.current || tool === 'hand') return startPan(e);
     if (e.button !== 0) return;
     const st = useEditor.getState();
+    if (st.heldStop && st.playing) { st.set({ heldStop: null }); return; }
     if (readOnly) return;
     if (tool === 'draw') return startDraw(e);
     if (tool === 'motionPath') return addPathPoint(e);
@@ -826,17 +840,30 @@ export function Stage() {
             }}
             onPointerLeave={() => useEditor.setState({ hoverId: null })}
           >
-            <PageView
-              design={design}
-              page={previewPage}
-              time={time}
-              animate={animate}
-              schedule={schedule}
-              ghost={!playing}
-              renderOverride={renderOverride}
-              playing={playing}
-              mediaTime={playing ? undefined : time}
-            />
+            {showTransition ? (
+              <TransitionView
+                design={design}
+                from={prevPage!}
+                to={page}
+                fromTime={prevPage!.duration}
+                toTime={playhead}
+                progress={playhead / page.transition.duration}
+                transition={page.transition}
+                toProps={{ schedule: schedule ?? undefined, playing: playing && !heldStop }}
+              />
+            ) : (
+              <PageView
+                design={design}
+                page={previewPage}
+                time={time}
+                animate={animate}
+                schedule={schedule}
+                ghost={!playing}
+                renderOverride={renderOverride}
+                playing={playing && !heldStop}
+                mediaTime={playing && !heldStop ? undefined : time}
+              />
+            )}
             {design.settings.grid && (
               <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', backgroundImage: `linear-gradient(to right, rgba(124,58,237,.14) 1px, transparent 1px), linear-gradient(to bottom, rgba(124,58,237,.14) 1px, transparent 1px)`, backgroundSize: `${design.settings.gridSize}px ${design.settings.gridSize}px` }} />
             )}
@@ -930,6 +957,12 @@ export function Stage() {
           </>
         )}
       </div>
+      {heldStop && playing && (
+        <button className="hold-banner" onClick={() => useEditor.setState({ heldStop: null })} title="Continue playback">
+          <Pause size={14} style={{ flex: 'none' }} />
+          <span>{heldLabel ? <b>{heldLabel} · </b> : null}Paused — press any key or click to continue</span>
+        </button>
+      )}
       <div className="zoom-bar">
         <button className="ibtn sm" title="Zoom out" onClick={() => st.set({ zoom: Math.max(0.02, zoom / 1.25) })}><ZoomOut size={15} /></button>
         <span title="Fit to screen" onClick={() => st.set({ zoom: fitZoom })}>{Math.round(zoom * 100)}%</span>

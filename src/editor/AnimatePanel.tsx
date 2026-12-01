@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Play, Trash2, GripVertical, MousePointerClick, Link2, Clock, Wand2, Repeat, Diamond, Plus, PenTool, Zap, X,
+  Play, Trash2, GripVertical, MousePointerClick, Link2, Clock, Wand2, Repeat, Diamond, Plus, PenTool, Zap, X, Eye, EyeOff,
 } from 'lucide-react';
 import { useEditor } from '../store/editor';
 import type { Animation, AnimKind, AnimProp, Direction, DesignElement } from '../lib/types';
@@ -175,6 +175,7 @@ export function AnimatePanel() {
 function stepLabels(anims: Animation[]) {
   let step = 0;
   return anims.map((a) => {
+    if (a.disabled) return '–';
     if (a.start === 'onClick') step++;
     return a.start === 'onTrigger' ? '⚡' : String(step);
   });
@@ -188,7 +189,7 @@ function AnimRow({ a, index, draggable, onDragStart, onDropAt }: { a: Animation;
   const labels = useMemo(() => stepLabels(page.animations), [page.animations]);
   return (
     <div
-      className={`anim-item ${selected ? 'on' : ''}`}
+      className={`anim-item ${selected ? 'on' : ''} ${a.disabled ? 'off' : ''}`}
       draggable={draggable}
       onDragStart={(e) => { e.dataTransfer.setData('text/x-anim', a.id); onDragStart?.(); }}
       onDragOver={(e) => draggable && e.preventDefault()}
@@ -203,6 +204,9 @@ function AnimRow({ a, index, draggable, onDragStart, onDropAt }: { a: Animation;
       </span>
       {a.start === 'onClick' ? <MousePointerClick size={13} className="muted" /> : a.start === 'withPrevious' ? <Link2 size={13} className="muted" /> : a.start === 'onTrigger' ? <Zap size={13} className="muted" /> : <Clock size={13} className="muted" />}
       {a.repeat === 0 && <Repeat size={13} className="muted" />}
+      <button className="ibtn sm" title={a.disabled ? 'Turn this animation on' : 'Turn this animation off (kept, but not played or exported)'} onClick={(e) => { e.stopPropagation(); st.updateAnimation(a.id, { disabled: !a.disabled }); }}>
+        {a.disabled ? <EyeOff size={13} /> : <Eye size={13} />}
+      </button>
       <button className="ibtn sm" title="Remove" onClick={(e) => { e.stopPropagation(); st.removeAnimation(a.id); }}><Trash2 size={13} /></button>
     </div>
   );
@@ -225,7 +229,17 @@ function AnimationOrder() {
       {page.animations.map((a, i) => (
         <AnimRow key={a.id} a={a} index={i} draggable onDragStart={() => setDrag(a.id)} onDropAt={(to) => { if (drag) st.moveAnimation(drag, to); setDrag(null); }} />
       ))}
-      <div className="small muted" style={{ marginTop: 6 }}>Drag to reorder. Steps marked with numbers wait for a click when presenting.</div>
+      <div className="row" style={{ marginTop: 6, justifyContent: 'space-between' }}>
+        <span className="small muted">Drag to reorder. Numbered steps wait for a click when presenting.</span>
+        <button
+          className="btn sm"
+          style={{ flex: 'none' }}
+          title="Turn every animation on this page on or off (they keep their settings)"
+          onClick={() => { const on = page.animations.some((x) => x.disabled); st.updatePage((p) => { p.animations.forEach((x) => { x.disabled = !on; }); }); }}
+        >
+          {page.animations.some((x) => x.disabled) ? <><Eye size={13} /> All on</> : <><EyeOff size={13} /> All off</>}
+        </button>
+      </div>
     </Sect>
   );
 }
@@ -251,11 +265,13 @@ function AnimEditor({ a }: { a: Animation }) {
       action={
         <div className="row" style={{ gap: 0 }}>
           <button className="ibtn sm" title="Preview" onClick={play}><Play size={14} /></button>
+          <Toggle on={!a.disabled} onChange={(v) => upd({ disabled: !v })} title={a.disabled ? 'Turn this animation on' : 'Turn this animation off (kept, but not played or exported)'} />
           <button className="ibtn sm" title="Remove" onClick={() => st.removeAnimation(a.id)}><Trash2 size={14} /></button>
           <button className="ibtn sm" title="Close" onClick={() => st.set({ selectedAnimId: null })}><X size={14} /></button>
         </div>
       }
     >
+      {a.disabled && <div className="small muted" style={{ marginBottom: 8 }}>This animation is turned off. It keeps its settings but won't play when presenting or in exports.</div>}
       <Field label="Effect">
         <select className="select" value={a.effect} onChange={(e) => {
           const p = effects.find((x) => x.effect === e.target.value)!;

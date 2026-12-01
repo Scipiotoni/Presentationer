@@ -9,6 +9,7 @@ import { TransitionView } from '../render/TransitionView';
 import { buildSchedule } from './animation/engine';
 import { waitForFonts } from './fonts';
 import { downloadBlob, safeFilename } from './util';
+import { exportPageDuration, exportPageTime } from './stops';
 
 interface Stage {
   host: HTMLDivElement;
@@ -125,8 +126,10 @@ export function videoTimeline(pages: Page[]) {
   const segs: { page: Page; prev: Page | null; start: number; duration: number }[] = [];
   let t = 0;
   pages.forEach((p, i) => {
-    segs.push({ page: p, prev: i > 0 ? pages[i - 1] : null, start: t, duration: p.duration });
-    t += p.duration;
+    // Pause points can't wait for a key press in a video file: each one freezes for its "hold" time instead.
+    const duration = exportPageDuration(p);
+    segs.push({ page: p, prev: i > 0 ? pages[i - 1] : null, start: t, duration });
+    t += duration;
   });
   return { segs, total: t };
 }
@@ -180,7 +183,7 @@ export async function exportVideo(design: Design, pages: Page[], title: string, 
       if (encError) throw encError;
       const t = (f / opts.fps) * 1000;
       const seg = segs.find((s) => t >= s.start && t < s.start + s.duration) ?? segs[segs.length - 1];
-      const local = t - seg.start;
+      const local = exportPageTime(seg.page, t - seg.start);
       const tr = seg.page.transition;
       const inTransition = seg.prev && tr.type !== 'none' && local < tr.duration;
       flushSync(() => stage.root.render(

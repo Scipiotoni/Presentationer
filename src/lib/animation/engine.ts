@@ -15,6 +15,7 @@ export interface ScheduledAnim {
   step: number;
   infinite: boolean;
   units: number;
+  disabled?: boolean;
 }
 
 export interface Schedule {
@@ -86,6 +87,7 @@ export function buildSchedule(
   page: Page,
   stepStarts: (number | undefined)[] | null = null,
   triggerStarts: Record<string, number> | null = null,
+  opts: { includeDisabled?: boolean } = {},
 ): Schedule {
   const items: ScheduledAnim[] = [];
   let step = 0;
@@ -96,6 +98,7 @@ export function buildSchedule(
   let hasPrevInStep = false;
   const stepTimes = [0];
   for (const anim of page.animations) {
+    if (anim.disabled && !opts.includeDisabled) continue;
     const el = findElement(page.elements, anim.elementId);
     if (!el) continue;
     if (anim.start === 'onTrigger') {
@@ -125,7 +128,7 @@ export function buildSchedule(
     const total = infinite ? iter : iter * Math.max(1, anim.repeat);
     const start = base + Math.max(0, anim.delay);
     const end = start + total;
-    items.push({ anim, start, iter, total, end, step, infinite, units });
+    items.push({ anim, start, iter, total, end, step, infinite, units, disabled: anim.disabled });
     prevBase = base;
     hasPrevInStep = true;
     if (Number.isFinite(end)) {
