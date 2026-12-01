@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Copy, Trash2, EyeOff, Eye, Plus, Maximize, Flag } from 'lucide-react';
+import { Copy, Trash2, EyeOff, Eye, Plus, Maximize, Flag, X } from 'lucide-react';
 import { useEditor } from '../store/editor';
 import type { TransitionType } from '../lib/types';
 import { NumberField, Seg, Toggle, Field } from '../ui/ui';
@@ -32,6 +32,7 @@ export function PagePanel() {
   const t = page.transition;
   const contentEnd = pageContentEnd(page);
   const animPreview = useEditor((s) => s.animPreview);
+  const bgSelected = useEditor((s) => s.bgSelected);
   const stops = page.stops ?? [];
 
   const resize = (nw: number, nh: number) => {
@@ -68,6 +69,15 @@ export function PagePanel() {
 
   return (
     <div>
+      {bgSelected && (
+        <Sect k="background-selected" title="Background" action={<button className="ibtn sm" title="Deselect (Esc)" onClick={() => st.set({ bgSelected: false })}><X size={14} /></button>}>
+          <Field label="Fill"><FillInput value={page.background} backgrounds allowImage onChange={(f) => st.updatePage((p) => { p.background = f; }, 'bg')} {...g} /></Field>
+          <div className="row" style={{ gap: 6 }}>
+            <button className="btn sm" onClick={() => st.updatePage((p) => { p.background = { type: 'solid', color: '#ffffff' }; })}>Reset to white</button>
+            <button className="btn sm" onClick={() => st.commit((d) => { for (const p of d.pages) p.background = structuredClone(page.background) as never; })}>Use on all pages</button>
+          </div>
+        </Sect>
+      )}
       <Sect title={`Page ${idx + 1}`} action={
         <div className="row" style={{ gap: 0 }}>
           <button className="ibtn sm" title="Duplicate page" onClick={() => st.duplicatePage(page.id)}><Copy size={14} /></button>

@@ -11,6 +11,7 @@ import { uid, modKey } from '../lib/util';
 import type { MenuItem } from '../ui/ui';
 import { toast } from '../ui/ui';
 import { dropFiles } from './insert';
+import { refitLine } from '../lib/linePath';
 
 // ─────────── clipboard ───────────
 interface ClipData {
@@ -174,6 +175,7 @@ export function useShortcuts(opts: { onPresent: () => void; onSave: () => void; 
       if (mod && k === '0') { e.preventDefault(); st.set({ zoom: st.fitZoom }); return; }
       if (mod && k === '1') { e.preventDefault(); st.set({ zoom: 1 }); return; }
       if (e.key === 'Escape') {
+        if (st.bgSelected) { st.set({ bgSelected: false }); return; }
         if (st.tool !== 'select') st.set({ tool: 'select' });
         else if (st.cropId) st.set({ cropId: null });
         else if (st.enteredGroup) st.set({ enteredGroup: null, selection: [st.enteredGroup] });
@@ -191,6 +193,25 @@ export function useShortcuts(opts: { onPresent: () => void; onSave: () => void; 
       if (mod && e.shiftKey && k === 'l') { e.preventDefault(); const lock = !st.selection.some((id) => st.el(id)?.locked); st.updateEls(st.selection, (x) => { x.locked = lock; }); return; }
       if (mod && e.key === ']') { e.preventDefault(); st.reorder(e.shiftKey ? 'front' : 'forward'); return; }
       if (mod && e.key === '[') { e.preventDefault(); st.reorder(e.shiftKey ? 'back' : 'backward'); return; }
+      if ((e.key === 'Delete' || e.key === 'Backspace') && st.bgSelected && !st.selection.length) {
+        e.preventDefault();
+        const bg = st.page().background;
+        if (bg.type === 'solid' && bg.color.toLowerCase() === '#ffffff') return;
+        st.updatePage((p) => { p.background = { type: 'solid', color: '#ffffff' }; });
+        toast('Background cleared — Ctrl+Z to undo', 'info', 2000);
+        return;
+      }
+      if ((e.key === 'Delete' || e.key === 'Backspace') && st.linePoint && st.selection.length === 1 && st.selection[0] === st.linePoint.id) {
+        // Remove the selected point of a line (a line keeps at least two).
+        const el = st.el(st.linePoint.id);
+        if (el?.type === 'line' && el.points && el.points.length > 2) {
+          e.preventDefault();
+          const i = st.linePoint.index;
+          st.updateEl(el.id, (d) => { if (d.type === 'line' && d.points) { d.points.splice(i, 1); refitLine(d); } });
+          st.set({ linePoint: null });
+          return;
+        }
+      }
       if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); st.deleteSelection(); return; }
       if (e.key.startsWith('Arrow') && st.selection.length) {
         e.preventDefault();

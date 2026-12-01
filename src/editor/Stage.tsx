@@ -17,6 +17,7 @@ import { contextMenuItems } from './actions';
 import { insertAsset, dropFiles } from './insert';
 import { clamp } from '../lib/util';
 import { pathEl } from '../lib/defaults';
+import { absPoints, ensurePoints, refitLine, DEFAULT_AMOUNT } from '../lib/linePath';
 import { textToHtml } from '../lib/util';
 
 const PAD = 44;
@@ -68,6 +69,8 @@ export function Stage() {
   const animPreview = useEditor((s) => s.animPreview);
   const timelineMode = useEditor((s) => s.timelineMode);
   const heldStop = useEditor((s) => s.heldStop);
+  const bgSelected = useEditor((s) => s.bgSelected);
+  const linePoint = useEditor((s) => s.linePoint);
   const tool = useEditor((s) => s.tool);
   const hoverId = useEditor((s) => s.hoverId);
   const guides = useEditor((s) => s.guides);
@@ -328,7 +331,12 @@ export function Stage() {
       setMarquee({ x: Math.min(p0.x, p.x), y: Math.min(p0.y, p.y), w: Math.abs(p.x - p0.x), h: Math.abs(p.y - p0.y) });
     }, (ev) => {
       setMarquee(null);
-      if (!moved) return;
+      if (!moved) {
+        // A plain click (no drag) on the page itself selects its background.
+        const d = useEditor.getState().design;
+        if (p0.x >= 0 && p0.y >= 0 && p0.x <= d.width && p0.y <= d.height) useEditor.setState({ bgSelected: true, rightTab: 'page' });
+        return;
+      }
       const p = toPage(ev.clientX, ev.clientY);
       const r = { x: Math.min(p0.x, p.x), y: Math.min(p0.y, p.y), w: Math.abs(p.x - p0.x), h: Math.abs(p.y - p0.y) };
       const ids = gpage.elements.filter((el) => !el.hidden && rectIntersects(boxAabb(absBox(gpage, el.id)!), r)).map((el) => el.id);
@@ -526,6 +534,62 @@ export function Stage() {
   };
 
   // ─────────── line endpoints ───────────
+  /** Drags point `index` of a line (inserting a new point there first when `insert` is given). */
+  const startLinePoint = (e: React.PointerEvent, id: string, index: number, b: Box, insert?: { x: number; y: number }) => {
+    e.stopPropagation();
+    e.preventDefault();
+    // Take keyboard focus off any panel field so Delete / arrows act on the point.
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    const st = useEditor.getState();
+    const el0 = st.el(id);
+    if (!el0 || el0.type !== 'line' || el0.locked) return;
+    const w = el0.width;
+    const h = el0.height;
+    st.beginGesture();
+    if (insert) {
+      st.updateEl(id, (d) => {
+        if (d.type !== 'line') return;
+        ensurePoints(d);
+        d.points!.splice(index, 0, { x: insert.x / w, y: insert.y / h, type: d.bend ?? 'smooth', amount: DEFAULT_AMOUNT });
+      }, 'lpt');
+    }
+    st.set({ linePoint: { id, index } });
+    const cur = useEditor.getState().el(id) as Extract<DesignElement, { type: 'line' }>;
+    const start = { x: cur.points![index].x * w, y: cur.points![index].y * h };
+    let moved = false;
+    dragPointer(e, (dx, dy, ev) => {
+      if (!moved && Math.hypot(dx, dy) < 2) return;
+      moved = true;
+      const z = useEditor.getState().zoom;
+      const dl = rotatePt(dx / z, dy / z, -b.rot);
+      let x = start.x + dl.x;
+      let y = start.y + dl.y;
+      // Snap into line with the neighbouring points (hold Alt to place freely).
+      const now = useEditor.getState().el(id) as Extract<DesignElement, { type: 'line' }>;
+      if (!ev.altKey && now.points) {
+        const t = SNAP_PX / z;
+        for (const j of [index - 1, index + 1]) {
+          const q = now.points[j];
+          if (!q) continue;
+          if (Math.abs(q.x * w - x) < t) x = q.x * w;
+          if (Math.abs(q.y * h - y) < t) y = q.y * h;
+        }
+      }
+      useEditor.getState().updateEl(id, (d) => {
+        if (d.type === 'line' && d.points?.[index]) { d.points[index].x = x / w; d.points[index].y = y / h; }
+      }, 'lpt');
+    }, () => {
+      useEditor.getState().updateEl(id, (d) => { if (d.type === 'line') refitLine(d); }, 'lpt');
+      useEditor.getState().endGesture();
+    });
+  };
+  const cycleLinePoint = (id: string, index: number) => {
+    const next = { sharp: 'round', round: 'smooth', smooth: 'sharp' } as const;
+    useEditor.getState().updateEl(id, (d) => {
+      if (d.type === 'line' && d.points?.[index]) d.points[index].type = next[d.points[index].type];
+    });
+  };
+
   const startLineEnd = (e: React.PointerEvent, end: 0 | 1) => {
     e.stopPropagation();
     const st = useEditor.getState();
@@ -739,10 +803,36 @@ export function Stage() {
   const handlesFor = (b: Box, el: DesignElement | null) => {
     if (el?.type === 'line') {
       const v = rotatePt(b.w / 2, 0, b.rot);
+      const pts = absPoints(el);
+      const toPage = (x: number, y: number) => { const q = rotatePt(x - b.w / 2, y - b.h / 2, b.rot); return { x: b.cx + q.x, y: b.cy + q.y }; };
+      const mids = pts.slice(1).map((p, i) => ({ x: (p.x + pts[i].x) / 2, y: (p.y + pts[i].y) / 2, i }));
       return (
         <>
-          <div className="handle" style={{ ...S(b.cx - v.x, b.cy - v.y), cursor: 'move' }} onPointerDown={(e) => startLineEnd(e, 0)} />
-          <div className="handle" style={{ ...S(b.cx + v.x, b.cy + v.y), cursor: 'move' }} onPointerDown={(e) => startLineEnd(e, 1)} />
+          {!el.points?.length ? (
+            <>
+              <div className="handle" style={{ ...S(b.cx - v.x, b.cy - v.y), cursor: 'move' }} onPointerDown={(e) => startLineEnd(e, 0)} />
+              <div className="handle" style={{ ...S(b.cx + v.x, b.cy + v.y), cursor: 'move' }} onPointerDown={(e) => startLineEnd(e, 1)} />
+            </>
+          ) : pts.map((p, i) => {
+            const q = toPage(p.x, p.y);
+            const on = linePoint?.id === el.id && linePoint.index === i;
+            return (
+              <div
+                key={i}
+                className={`lp-handle ${p.type} ${on ? 'on' : ''}`}
+                style={{ ...S(q.x, q.y) }}
+                title={`${p.type === 'smooth' ? 'Smooth' : p.type === 'round' ? 'Rounded' : 'Sharp'} point — drag to move, double-click to change type`}
+                onPointerDown={(e) => startLinePoint(e, el.id, i, b)}
+                onDoubleClick={(e) => { e.stopPropagation(); cycleLinePoint(el.id, i); }}
+              />
+            );
+          })}
+          {mids.map((m) => {
+            const q = toPage(m.x, m.y);
+            return (
+              <div key={'m' + m.i} className="lp-add" style={S(q.x, q.y)} title="Drag to add a point and bend the line" onPointerDown={(e) => startLinePoint(e, el.id, m.i + 1, b, { x: m.x, y: m.y })}>+</div>
+            );
+          })}
         </>
       );
     }
@@ -839,6 +929,9 @@ export function Stage() {
       <div className="stage-scroll" ref={scrollRef} style={{ overflow: 'auto' }} onPointerDown={(e) => { if (e.target === e.currentTarget || e.target === scrollRef.current?.firstChild) onPointerDown(e); }}>
         <div style={{ position: 'relative', width: cw, height: ch }}>
           <div className="page-shadow" style={{ left, top, width: pw, height: ph }} />
+          {bgSelected && !playing && (
+            <div className="bg-sel" style={{ left: left - 2, top: top - 2, width: pw + 4, height: ph + 4 }}><span>Background</span></div>
+          )}
           <div
             ref={pageRef}
             style={{ position: 'absolute', left, top, width: design.width, height: design.height, transform: `scale(${zoom})`, transformOrigin: '0 0' }}

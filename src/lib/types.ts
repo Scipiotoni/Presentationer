@@ -199,8 +199,23 @@ export type LineCap =
   | 'circle' | 'circleOpen' | 'dot' | 'square' | 'squareOpen' | 'diamond' | 'diamondOpen'
   | 'bar' | 'cross' | 'tail' | 'dots' | 'round';
 
+export type LinePointType = 'sharp' | 'round' | 'smooth';
+
+/** A point on a multi-point line, as a fraction (0..1) of the line's box. */
+export interface LinePoint {
+  x: number;
+  y: number;
+  type: LinePointType;
+  /** Smoothness (smooth points) or corner rounding (round points), 0..1. */
+  amount?: number;
+}
+
 export interface LineElement extends BaseElement {
   type: 'line';
+  /** When set, the line runs through these points instead of straight across its box. */
+  points?: LinePoint[];
+  /** Type given to newly added points. */
+  bend?: LinePointType;
   stroke: Stroke;
   startCap: LineCap;
   endCap: LineCap;

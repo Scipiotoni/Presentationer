@@ -51,6 +51,10 @@ export interface EditorState {
   testMode: boolean;
   /** Properties panel visibility when the workspace opens it on demand (Canva-style). */
   inspectorOpen: boolean;
+  /** The page background is selected (clicked directly). */
+  bgSelected: boolean;
+  /** Selected point of a multi-point line. */
+  linePoint: { id: string; index: number } | null;
   autoKey: boolean;
   selectedAnimId: string | null;
   selectedKf: { elId: string; prop: AnimProp; id: string } | null;
@@ -201,6 +205,8 @@ export const useEditor = create<EditorStore>()((set, get) => ({
   heldStop: null,
   testMode: false,
   inspectorOpen: false,
+  bgSelected: false,
+  linePoint: null,
   autoKey: false,
   selectedAnimId: null,
   selectedKf: null,
@@ -226,7 +232,7 @@ export const useEditor = create<EditorStore>()((set, get) => ({
       designId, title, role, design, base: design, version, readOnly: !!readOnly, dirty: false, saveState: 'saved',
       pageId: design.pages[0]?.id ?? '', selection: [], past: [], future: [], editingTextId: null, cropId: null,
       enteredGroup: null, playhead: 0, playing: false, selectedAnimId: null, selectedKf: null, gestureBase: null,
-      testMode: false, heldStop: null,
+      testMode: false, heldStop: null, bgSelected: false,
     }),
 
   set: (p) => set(p),
@@ -294,7 +300,7 @@ export const useEditor = create<EditorStore>()((set, get) => ({
     const s = get();
     return s.design.pages.find((p) => p.id === s.pageId) ?? s.design.pages[0];
   },
-  setPage: (id) => set({ pageId: id, selection: [], editingTextId: null, cropId: null, enteredGroup: null, selectedAnimId: null, selectedKf: null, playhead: 0, playing: false, heldStop: null }),
+  setPage: (id) => set({ pageId: id, selection: [], editingTextId: null, cropId: null, enteredGroup: null, selectedAnimId: null, selectedKf: null, playhead: 0, playing: false, heldStop: null, bgSelected: false }),
   seekGlobal: (time) => {
     const s = get();
     let acc = 0;
@@ -378,7 +384,7 @@ export const useEditor = create<EditorStore>()((set, get) => ({
       for (const id of ids) (cur.has(id) ? cur.delete(id) : cur.add(id));
       sel = [...cur];
     }
-    set({ selection: sel, editingTextId: null, editingCell: null, cropId: s.cropId && sel.includes(s.cropId) ? s.cropId : null, selectedKf: null });
+    set({ selection: sel, editingTextId: null, editingCell: null, cropId: s.cropId && sel.includes(s.cropId) ? s.cropId : null, selectedKf: null, bgSelected: false, linePoint: s.linePoint && sel.length === 1 && sel[0] === s.linePoint.id ? s.linePoint : null });
   },
   addElements: (els, opts = {}) => {
     const pid = get().pageId;

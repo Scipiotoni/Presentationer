@@ -600,3 +600,15 @@ body.resizing-row, body.resizing-row * { cursor: row-resize !important; user-sel
   .ctx-bar .tb-font { width: 118px; }
   .ctx-bar .tb-label { display: none; }
 }
+/* selected page background */
+.bg-sel { position: absolute; border: 2px solid var(--accent); border-radius: 2px; pointer-events: none; z-index: 2; box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent); }
+.bg-sel span { position: absolute; left: -2px; top: -24px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 5px; white-space: nowrap; }
+/* line point editing */
+.lp-handle { position: absolute; width: 12px; height: 12px; background: #fff; border: 2px solid var(--accent); pointer-events: auto; cursor: move; transform: translate(-50%, -50%); box-shadow: 0 1px 3px rgba(0,0,0,.3); z-index: 2; }
+.lp-handle.smooth { border-radius: 50%; }
+.lp-handle.round { border-radius: 4px; }
+.lp-handle.sharp { border-radius: 1px; transform: translate(-50%, -50%) rotate(45deg); width: 10px; height: 10px; }
+.lp-handle.on { background: var(--accent); }
+.lp-add { position: absolute; width: 16px; height: 16px; border-radius: 50%; background: var(--panel); border: 1.5px solid var(--accent); color: var(--accent); font-size: 13px; font-weight: 700; line-height: 13px; text-align: center; pointer-events: auto; cursor: copy; transform: translate(-50%, -50%); opacity: .75; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+.lp-add:hover { opacity: 1; transform: translate(-50%, -50%) scale(1.15); }
+.point-box { border: 1px solid var(--border); border-radius: 9px; padding: 8px; margin-top: 8px; background: var(--panel-2); }

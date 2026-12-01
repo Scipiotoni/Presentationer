@@ -32,12 +32,12 @@ export const LIMITS = {
 
 export const PRESETS: { id: Exclude<PresetId, 'custom'>; label: string; hint: string; layout: WorkspaceLayout }[] = [
   {
-    id: 'default', label: 'Default', hint: 'Tools left, properties right, pages below',
-    layout: { leftWidth: 336, rightWidth: 308, mirrored: false, pagesPos: 'bottom', pagesSize: 70, timelineHeight: 270, railLabels: true, compact: false, floatingToolbar: false, autoHideInspector: false },
-  },
-  {
     id: 'canva', label: 'Canva-style', hint: 'Floating toolbar above the canvas; the properties panel opens only when you need it',
     layout: { leftWidth: 390, rightWidth: 300, mirrored: false, pagesPos: 'bottom', pagesSize: 96, timelineHeight: 250, railLabels: true, compact: false, floatingToolbar: true, autoHideInspector: true },
+  },
+  {
+    id: 'default', label: 'Classic', hint: 'Tools left, properties panel always on the right, pages below',
+    layout: { leftWidth: 336, rightWidth: 308, mirrored: false, pagesPos: 'bottom', pagesSize: 70, timelineHeight: 270, railLabels: true, compact: false, floatingToolbar: false, autoHideInspector: false },
   },
   {
     id: 'powerpoint', label: 'PowerPoint-style', hint: 'Slide list beside the canvas, roomy format pane',
@@ -54,16 +54,21 @@ export const PRESETS: { id: Exclude<PresetId, 'custom'>; label: string; hint: st
 ];
 
 const KEY = 'vela-workspace';
+/** New users start with the Canva-style layout. */
+export const DEFAULT_PRESET = 'canva' as const;
+const defaultLayout = () => PRESETS.find((p) => p.id === DEFAULT_PRESET)!.layout;
+/** Fills fields missing from layouts saved by older versions (which had no floating toolbar). */
+const CLASSIC = () => PRESETS.find((p) => p.id === 'default')!.layout;
 interface Saved { preset: PresetId; layout: WorkspaceLayout; custom: WorkspaceLayout | null }
 
 function load(): Saved {
-  const def = { preset: 'default' as PresetId, layout: PRESETS[0].layout, custom: null };
+  const def = { preset: DEFAULT_PRESET as PresetId, layout: defaultLayout(), custom: null };
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return def;
     const j = JSON.parse(raw) as Partial<Saved>;
-    const layout = clampLayout({ ...PRESETS[0].layout, ...(j.layout ?? {}) });
-    return { preset: j.preset ?? 'default', layout, custom: j.custom ? clampLayout({ ...PRESETS[0].layout, ...j.custom }) : null };
+    const layout = clampLayout({ ...CLASSIC(), ...(j.layout ?? {}) });
+    return { preset: j.preset ?? 'default', layout, custom: j.custom ? clampLayout({ ...CLASSIC(), ...j.custom }) : null };
   } catch {
     return def;
   }
@@ -105,7 +110,7 @@ export const useLayout = create<LayoutStore>((set, get) => ({
     save(get());
   },
   reset: () => {
-    set({ preset: 'default', layout: { ...PRESETS[0].layout } });
+    set({ preset: DEFAULT_PRESET, layout: { ...defaultLayout() } });
     save(get());
   },
 }));

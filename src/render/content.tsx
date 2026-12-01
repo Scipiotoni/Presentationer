@@ -10,6 +10,7 @@ import { shapeGeometry, maskClipPath } from '../lib/shapes';
 import { fontStack } from '../lib/fonts';
 import { splitHtml, safeHtml, safeSvg } from '../lib/html';
 import { useRenderCtx, resolveSrc } from './context';
+import { buildLinePath, absPoints } from '../lib/linePath';
 
 // ─────────── shared ───────────
 function GradientDefs({ id, fill }: { id: string; fill: Fill }) {
@@ -388,12 +389,26 @@ function trimmedLine(el: LineElement, inset0: number, inset1: number) {
 
 export const LineContent = memo(function LineContent({ el }: { el: LineElement }) {
   const sw = el.stroke.width;
-  const { a0, a1 } = linePathD(el);
   const base = Math.max(3, sw);
   const start = capShape(el.startCap, base * (el.startSize ?? 1), sw);
   const end = capShape(el.endCap, base * (el.endSize ?? 1), sw);
-  const d = trimmedLine(el, start?.inset ?? 0, end?.inset ?? 0);
   const h = el.height / 2;
+  let d: string;
+  let p0 = { x: 0, y: h };
+  let p1 = { x: el.width, y: h };
+  let a0: number;
+  let a1: number;
+  if (el.points && el.points.length >= 2) {
+    // Multi-point line.
+    const r = buildLinePath(absPoints(el), start?.inset ?? 0, end?.inset ?? 0);
+    ({ d, a0, a1 } = r);
+    p0 = r.start;
+    p1 = r.end;
+    a0 = r.a0;
+  } else {
+    ({ a0, a1 } = linePathD(el));
+    d = trimmedLine(el, start?.inset ?? 0, end?.inset ?? 0);
+  }
   const capProps = (c: CapShape) => ({
     d: c.d,
     fill: c.mode === 'fill' ? el.stroke.color : 'none',
@@ -405,8 +420,8 @@ export const LineContent = memo(function LineContent({ el }: { el: LineElement }
   return (
     <svg width="100%" height="100%" viewBox={`0 0 ${el.width} ${el.height}`} style={{ overflow: 'visible', display: 'block' }}>
       <path d={d} fill="none" stroke={el.stroke.color} strokeWidth={sw} strokeLinecap={el.lineCap} strokeDasharray={dash(el.stroke.style, sw)} />
-      {start && <path transform={`translate(0 ${h}) rotate(${180 + a0})`} {...capProps(start)} />}
-      {end && <path transform={`translate(${el.width} ${h}) rotate(${a1})`} {...capProps(end)} />}
+      {start && <path transform={`translate(${p0.x} ${p0.y}) rotate(${180 + a0})`} {...capProps(start)} />}
+      {end && <path transform={`translate(${p1.x} ${p1.y}) rotate(${a1})`} {...capProps(end)} />}
     </svg>
   );
 });

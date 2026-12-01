@@ -81,7 +81,8 @@ The database is snapshotted a few seconds after each change and on shutdown, and
 
 ### Design editor
 - Any canvas size, with presets for slides, social posts, stories, reels, YouTube thumbnails, posters, A4/Letter, business cards, logos and banners. You can resize a design later and its content scales with it.
-- Element types: text (rich text, lists, gradient and outlined text, shadows, highlight, curved text), more than 50 shapes (with text inside, gradient or image fills, borders, rounded corners and adjustable star points), images and videos (crop, 14 shape masks, filters, borders), lines and arrows (20 end styles including open and filled arrowheads, sharp arrows, half arrows, tails, circles, squares, diamonds, bars, crosses and a dotted end; each end can be a different style and size, with one-click presets and a swap button; curves and dashes), freehand drawing (pen, marker, highlighter), charts (column, bar, stacked, line, area, pie, donut, radar, progress ring, with a data editor and "grow in" animation), tables, QR codes and groups.
+- Element types: text (rich text, lists, gradient and outlined text, shadows, highlight, curved text), more than 50 shapes (with text inside, gradient or image fills, borders, rounded corners and adjustable star points), images and videos (crop, 14 shape masks, filters, borders), lines and arrows (any number of points, each sharp, rounded or smooth with adjustable smoothness: drag the + on a selected line to add a bend, double-click a point to change its type, Delete removes it; 20 end styles including open and filled arrowheads, sharp arrows, half arrows, tails, circles, squares, diamonds, bars, crosses and a dotted end; each end can be a different style and size, with one-click presets and a swap button; curves and dashes), freehand drawing (pen, marker, highlighter), charts (column, bar, stacked, line, area, pie, donut, radar, progress ring, with a data editor and "grow in" animation), tables, QR codes and groups.
+- **Background selection**: click the page background (a click, not a drag) to select it. You can then change its colour, gradient or image from the toolbar or panel, use it on all pages, or press Delete to reset it.
 - **Text spacing**: letter spacing and line spacing sliders with Tight / Normal / Wide (or Loose) presets, in the properties panel and the floating toolbar.
 - Precise controls:
   - numeric X/Y/W/H/rotation fields that you can drag to scrub and that accept maths such as `100*2`;
@@ -93,7 +94,7 @@ The database is snapshotted a few seconds after each change and on shutdown, and
 - Colour tools: HSV picker with alpha, eyedropper, document colours, recent colours, palettes, and gradient editing (linear, radial and conic) with draggable stops.
 
 ### Workspace layouts
-- The layout button in the top bar has presets: **Default**, **Canva-style** (a floating toolbar above the canvas with the most-used settings for whatever is selected, and a properties panel that opens only when you ask for it), **PowerPoint-style** (slide list beside the canvas), **Focus** (compact, bigger canvas) and **Mirrored** (properties left, tools right).
+- The layout button in the top bar has presets: **Canva-style** (the default for new users), (a floating toolbar above the canvas with the most-used settings for whatever is selected, and a properties panel that opens only when you ask for it), **Classic** (properties panel always shown), **PowerPoint-style** (slide list beside the canvas), **Focus** (compact, bigger canvas) and **Mirrored** (properties left, tools right).
 - Every panel can be resized:
   - drag the edge of the tools panel, the properties panel, the page thumbnails or the timeline;
   - double-click an edge to reset it;

@@ -14,7 +14,7 @@ import { ELEMENT_LABELS } from '../lib/defaults';
 import { NumberField, RangeField, Popover, Seg } from '../ui/ui';
 import { ColorInput, FillInput } from '../ui/color';
 import { FontPicker } from './FontPicker';
-import { SpacingControls, CapPicker, useGesture } from './DesignPanel';
+import { SpacingControls, CapPicker, LinePointsControls, useGesture } from './DesignPanel';
 import { ImageAIButtons } from './imageAI';
 
 type Tab = 'design' | 'animate' | 'interact' | 'page';
@@ -168,6 +168,7 @@ function TypeTools({ el }: { el: DesignElement }) {
           <ColorInput value={el.stroke.color} onChange={(c) => upd((e) => { if (e.type === 'line') e.stroke.color = c; }, 'lc')} {...g} title="Line colour" />
           <NumberField value={el.stroke.width} min={1} max={80} unit="px" width={70} onChange={(w) => upd((e) => { if (e.type === 'line') { e.stroke.width = w; e.height = Math.max(e.height, w * 4); } }, 'lw')} {...g} />
           <Seg value={el.stroke.style} onChange={(s) => upd((e) => { if (e.type === 'line') e.stroke.style = s; })} options={[{ value: 'solid', label: '—' }, { value: 'dashed', label: '- -' }, { value: 'dotted', label: '···' }]} />
+          <LinePointsControls el={el} compact />
           <div className="tb-cap"><CapPicker value={el.startCap} size={el.startSize ?? 1} flip g={g} onChange={(c) => upd((e) => { if (e.type === 'line') e.startCap = c; })} onSize={(v) => upd((e) => { if (e.type === 'line') e.startSize = v; }, 'capS')} /></div>
           <div className="tb-cap"><CapPicker value={el.endCap} size={el.endSize ?? 1} g={g} onChange={(c) => upd((e) => { if (e.type === 'line') e.endCap = c; })} onSize={(v) => upd((e) => { if (e.type === 'line') e.endSize = v; }, 'capE')} /></div>
         </>
@@ -192,12 +193,20 @@ function TypeTools({ el }: { el: DesignElement }) {
 
 function PageTools() {
   const page = useEditor((s) => s.page());
+  const bgSelected = useEditor((s) => s.bgSelected);
   const st = useEditor.getState();
   const g = useGesture();
+  const bg = page.background;
   return (
     <>
-      <span className="tb-label">Page</span>
-      <FillInput value={page.background} backgrounds allowImage onChange={(f) => st.updatePage((p) => { p.background = f; }, 'bg')} {...g} />
+      <span className="tb-label">{bgSelected ? 'Background' : 'Page'}</span>
+      <FillInput value={bg} backgrounds allowImage onChange={(f) => st.updatePage((p) => { p.background = f; }, 'bg')} {...g} />
+      {bgSelected && bg.type === 'image' && (
+        <button className="tb-btn" title="Remove the background image" onClick={() => st.updatePage((p) => { p.background = { type: 'solid', color: '#ffffff' }; })}><Trash2 size={15} /><span>Remove image</span></button>
+      )}
+      {bgSelected && bg.type !== 'image' && !(bg.type === 'solid' && bg.color.toLowerCase() === '#ffffff') && (
+        <button className="tb-btn" title="Reset to a white background (Delete)" onClick={() => st.updatePage((p) => { p.background = { type: 'solid', color: '#ffffff' }; })}><Trash2 size={15} /><span>Clear</span></button>
+      )}
       <div className="tb-size" title="How long the page plays">
         <Clock size={14} className="muted" />
         <NumberField value={page.duration / 1000} unit="s" min={0.5} step={0.5} precision={1} width={70} onChange={(v) => st.updatePage((p) => { p.duration = Math.round(v * 1000); }, 'pdur')} {...g} />

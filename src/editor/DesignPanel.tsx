@@ -8,7 +8,8 @@ import {
   AlignHorizontalSpaceAround, AlignVerticalSpaceAround, Eye, EyeOff, Link2, ArrowLeftRight, ChevronDown,
 } from 'lucide-react';
 import { useEditor } from '../store/editor';
-import type { DesignElement, TextStyle, ShapeKind, MaskKind, LineCap, ChartElement, Filters, PlaceholderRole } from '../lib/types';
+import type { DesignElement, TextStyle, ShapeKind, MaskKind, LineCap, ChartElement, Filters, PlaceholderRole, LinePointType } from '../lib/types';
+import { DEFAULT_AMOUNT, ensurePoints, refitLine } from '../lib/linePath';
 import { NumberField, RangeField, Seg, Toggle, Field, Popover } from '../ui/ui';
 import { ColorInput, FillInput } from '../ui/color';
 import { FontPicker } from './FontPicker';
@@ -528,6 +529,94 @@ export function CapPicker({ value, size, flip, onChange, onSize, g }: {
   );
 }
 
+const LINE_SHAPES: { value: LinePointType; label: string; title: string }[] = [
+  { value: 'sharp', label: 'Straight', title: 'Sharp corners at every point' },
+  { value: 'round', label: 'Rounded', title: 'Straight segments with rounded corners' },
+  { value: 'smooth', label: 'Curved', title: 'A smooth curve through the points' },
+];
+
+/** The line's overall shape: the type its middle points share (or what new points get). */
+export function lineShape(el: Extract<DesignElement, { type: 'line' }>): LinePointType | 'mixed' {
+  const mid = (el.points ?? []).slice(1, -1);
+  if (!mid.length) return el.bend ?? 'smooth';
+  return mid.every((p) => p.type === mid[0].type) ? mid[0].type : 'mixed';
+}
+
+/** Shape, smoothness, points and the selected point of a line (properties panel and toolbar). */
+export function LinePointsControls({ el, compact }: { el: Extract<DesignElement, { type: 'line' }>; compact?: boolean }) {
+  const st = useEditor.getState();
+  const g = useGesture();
+  const linePoint = useEditor((s) => s.linePoint);
+  const upd = (r: (e: Extract<DesignElement, { type: 'line' }>) => void, merge?: string) => st.updateEl(el.id, (e) => { if (e.type === 'line') r(e as never); }, merge);
+  const shape = lineShape(el);
+  const pts = el.points ?? [];
+  const amount = pts.slice(1, -1).find((p) => p.type !== 'sharp')?.amount ?? DEFAULT_AMOUNT;
+  const sel = linePoint?.id === el.id ? pts[linePoint.index] : undefined;
+  const setShape = (type: LinePointType) => upd((e) => {
+    e.bend = type;
+    if (e.points) e.points.forEach((p, i) => { if (i > 0 && i < e.points!.length - 1) p.type = type; });
+  });
+  const addPoint = () => upd((e) => {
+    ensurePoints(e);
+    const P = e.points!;
+    // Split the longest segment.
+    let best = 0;
+    let bestLen = -1;
+    for (let i = 0; i < P.length - 1; i++) {
+      const l = Math.hypot((P[i + 1].x - P[i].x) * e.width, (P[i + 1].y - P[i].y) * e.height);
+      if (l > bestLen) { bestLen = l; best = i; }
+    }
+    const a = P[best];
+    const b = P[best + 1];
+    // Offset the new point a little so the bend is visible straight away.
+    const nx = -(b.y - a.y) * e.height;
+    const ny = (b.x - a.x) * e.width;
+    const nl = Math.hypot(nx, ny) || 1;
+    const off = Math.min(80, bestLen * 0.25);
+    P.splice(best + 1, 0, { x: (a.x + b.x) / 2 + (nx / nl) * off / e.width, y: (a.y + b.y) / 2 + (ny / nl) * off / e.height, type: e.bend ?? 'smooth', amount: DEFAULT_AMOUNT });
+    refitLine(e);
+  });
+  return (
+    <div className={compact ? 'row' : undefined} style={compact ? { gap: 6 } : { margin: '4px 0 8px' }}>
+      {!compact && <div className="label">Shape</div>}
+      <Seg value={shape === 'mixed' ? ('' as LinePointType) : shape} onChange={setShape} options={LINE_SHAPES} />
+      {!compact && shape !== 'sharp' && pts.length > 2 && (
+        <Field label={shape === 'round' ? 'Rounding' : 'Smoothness'}>
+          <RangeField value={Math.round(amount * 100)} min={0} max={100} unit="%" onChange={(v) => upd((e) => { e.points?.forEach((p) => { if (p.type !== 'sharp') p.amount = v / 100; }); }, 'lamt')} {...g} />
+        </Field>
+      )}
+      {!compact && (
+        <>
+          <div className="row" style={{ gap: 6, marginTop: 6 }}>
+            <button className="btn sm" onClick={addPoint} title="Add a point in the middle of the longest segment"><Plus size={13} /> Add point</button>
+            {pts.length > 2 && <button className="btn sm" title="Remove the middle points" onClick={() => upd((e) => { if (e.points) { e.points = [e.points[0], e.points[e.points.length - 1]]; refitLine(e); } })}>Straighten</button>}
+            <span className="small muted">{pts.length || 2} points</span>
+          </div>
+          <div className="small muted" style={{ marginTop: 6, lineHeight: 1.4 }}>
+            Drag the <b>+</b> on the line to add a point and bend it. Drag points to move them; double-click one to switch sharp / rounded / smooth. Delete removes the selected point.
+          </div>
+          {sel && linePoint && (
+            <div className="point-box">
+              <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
+                <b className="small">Point {linePoint.index + 1} of {pts.length}</b>
+                {pts.length > 2 && <button className="ibtn sm" title="Delete this point" onClick={() => { upd((e) => { e.points?.splice(linePoint.index, 1); refitLine(e); }); st.set({ linePoint: null }); }}><Trash2 size={13} /></button>}
+              </div>
+              <Seg block value={sel.type} onChange={(type) => upd((e) => { if (e.points?.[linePoint.index]) e.points[linePoint.index].type = type; })} options={[
+                { value: 'sharp', label: 'Sharp' }, { value: 'round', label: 'Rounded' }, { value: 'smooth', label: 'Smooth' },
+              ]} />
+              {sel.type !== 'sharp' && (
+                <div style={{ marginTop: 6 }}>
+                  <RangeField value={Math.round((sel.amount ?? DEFAULT_AMOUNT) * 100)} min={0} max={100} unit="%" onChange={(v) => upd((e) => { if (e.points?.[linePoint.index]) e.points[linePoint.index].amount = v / 100; }, 'pamt')} {...g} />
+                </div>
+              )}
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 function LineSection({ el }: { el: Extract<DesignElement, { type: 'line' }> }) {
   const st = useEditor.getState();
   const g = useGesture();
@@ -558,7 +647,10 @@ function LineSection({ el }: { el: Extract<DesignElement, { type: 'line' }> }) {
           e.startCap = b; e.endCap = a; e.startSize = sb; e.endSize = sa;
         })}><ArrowLeftRight size={13} /> Swap ends</button>
       </div>
-      <Field label="Curve"><RangeField value={Math.round(el.curve * 100)} min={-100} max={100} onChange={(v) => upd((e) => { e.curve = v / 100; e.height = Math.max(24, Math.abs(v / 100) * e.width * 0.6 + e.stroke.width * 4); }, 'curve')} {...g} /></Field>
+      <LinePointsControls el={el} />
+      {!el.points?.length && (
+        <Field label="Bend"><RangeField value={Math.round(el.curve * 100)} min={-100} max={100} onChange={(v) => upd((e) => { e.curve = v / 100; e.height = Math.max(24, Math.abs(v / 100) * e.width * 0.6 + e.stroke.width * 4); }, 'curve')} {...g} /></Field>
+      )}
       <Field label="Line tips">
         <Seg value={el.lineCap} onChange={(c) => upd((e) => { e.lineCap = c; })} options={[{ value: 'butt', label: 'Flat' }, { value: 'round', label: 'Round' }, { value: 'square', label: 'Square' }]} />
       </Field>
