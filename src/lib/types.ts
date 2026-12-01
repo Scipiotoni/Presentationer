@@ -191,13 +191,19 @@ export interface IconElement extends BaseElement {
   source?: string;
 }
 
-export type LineCap = 'none' | 'arrow' | 'triangle' | 'circle' | 'square' | 'diamond' | 'bar';
+export type LineCap =
+  | 'none' | 'arrow' | 'arrowWide' | 'triangle' | 'triangleOpen' | 'stealth' | 'harpoon' | 'doubleArrow'
+  | 'circle' | 'circleOpen' | 'dot' | 'square' | 'squareOpen' | 'diamond' | 'diamondOpen'
+  | 'bar' | 'cross' | 'tail' | 'dots' | 'round';
 
 export interface LineElement extends BaseElement {
   type: 'line';
   stroke: Stroke;
   startCap: LineCap;
   endCap: LineCap;
+  /** Size of each end, relative to the line weight (default 1). */
+  startSize?: number;
+  endSize?: number;
   curve: number; // -1..1 bend amount
   lineCap: 'butt' | 'round' | 'square';
 }

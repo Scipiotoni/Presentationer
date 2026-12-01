@@ -4,6 +4,7 @@ import {
   Shapes, Minus, Table, BarChart3, QrCode, Group, PenLine, Film, Flag, Sparkles, Trash2, Clapperboard, Layers,
 } from 'lucide-react';
 import { useEditor, globalOffset } from '../store/editor';
+import { useLayout } from '../store/layout';
 import { buildSchedule, KEYFRAME_PROPS, evalTrack, pageContentEnd } from '../lib/animation/engine';
 import { KIND_COLORS, effectLabel } from '../lib/animation/presets';
 import { elementLabel } from '../lib/defaults';
@@ -96,7 +97,7 @@ export function Timeline() {
   const video = mode === 'video';
   const [pxPerSec, setPxPerSec] = useState(110);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
-  const [height, setHeight] = useState(270);
+  const height = useLayout((s) => s.layout.timelineHeight);
   const [stopEdit, setStopEdit] = useState<{ id: string; anchor: HTMLElement } | null>(null);
   const tracksRef = useRef<HTMLDivElement>(null);
   const sched = useMemo(() => buildSchedule(page), [page]);
@@ -224,7 +225,7 @@ export function Timeline() {
 
   return (
     <div className="timeline" style={{ ['--tl-h' as string]: `${height}px` }}>
-      <div className="tl-resize" onPointerDown={(e) => { const h0 = height; dragPointer(e, (_dx, dy) => setHeight(clamp(h0 - dy, 140, window.innerHeight * 0.7))); }} />
+      <div className="tl-resize" title="Drag to resize the timeline" onPointerDown={(e) => { const h0 = height; dragPointer(e, (_dx, dy) => useLayout.getState().update({ timelineHeight: clamp(h0 - dy, 140, window.innerHeight * 0.75) })); }} />
       <div className="tl-head">
         <Seg
           value={mode}

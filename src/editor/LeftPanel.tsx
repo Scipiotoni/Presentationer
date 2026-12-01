@@ -19,7 +19,8 @@ import { elementLabel, imageEl, placeholderImage, newPage } from '../lib/default
 import { BUILTIN_LAYOUTS, applyLayout, fitElements, layoutCtx, layoutFromPage, type SavedLayout } from '../lib/layouts';
 import { Layouts } from '../api';
 import { MagicWrite } from './ai';
-import type { DesignElement, Upload as UploadT, ShapeKind } from '../lib/types';
+import type { DesignElement, Upload as UploadT, ShapeKind, LineCap } from '../lib/types';
+import { CapPreview } from '../render/content';
 import { TYPE_ICONS } from './Timeline';
 import { BUTTON_STYLES, BUTTON_ACTIONS, ButtonTile, addButton } from './buttons';
 import { fontStack, loadGoogleFont, ensureDesignFonts } from '../lib/fonts';
@@ -289,13 +290,22 @@ function ElementsPanel() {
                 { label: 'Double arrow', a: { kind: 'line', startCap: 'triangle', endCap: 'triangle' } },
                 { label: 'Curved arrow', a: { kind: 'line', endCap: 'triangle', curve: 0.35 } },
                 { label: 'Connector', a: { kind: 'line', startCap: 'circle', endCap: 'circle' } },
+                { label: 'Sharp arrow', a: { kind: 'line', startCap: 'tail', endCap: 'stealth' } },
+                { label: 'Open arrow', a: { kind: 'line', startCap: 'circleOpen', endCap: 'triangleOpen' } },
+                { label: 'Dotted end', a: { kind: 'line', endCap: 'dots' } },
+                { label: 'Double chevron', a: { kind: 'line', endCap: 'doubleArrow' } },
               ].map((l) => (
                 <AssetButton key={l.label} asset={l.a as Asset} title={l.label}>
-                  <svg viewBox="0 0 40 40">
+                  {['Sharp arrow', 'Open arrow', 'Dotted end', 'Double chevron'].includes(l.label) ? (
+                    <span style={{ display: 'flex', color: 'var(--text-2)' }}>
+                      <CapPreview cap={(l.a as { startCap?: LineCap }).startCap ?? 'none'} flip width={26} />
+                      <CapPreview cap={(l.a as { endCap?: LineCap }).endCap ?? 'none'} width={26} />
+                    </span>
+                  ) : <svg viewBox="0 0 40 40">
                     <path d={(l.a as { curve?: number }).curve ? 'M4 28 Q20 6 36 28' : 'M4 20 L36 20'} stroke="var(--text-2)" strokeWidth={3} fill="none" strokeDasharray={(l.a as { style?: string }).style === 'dashed' ? '6 4' : (l.a as { style?: string }).style === 'dotted' ? '0 5' : undefined} strokeLinecap="round" />
                     {(l.a as { endCap?: string }).endCap && <path d={(l.a as { curve?: number }).curve ? 'M30 20 L36 28 L27 30 Z' : 'M30 14 L37 20 L30 26 Z'} fill="var(--text-2)" />}
                     {(l.a as { startCap?: string }).startCap && <path d="M10 14 L3 20 L10 26 Z" fill="var(--text-2)" />}
-                  </svg>
+                  </svg>}
                 </AssetButton>
               ))}
             </div>

@@ -114,7 +114,7 @@ export function addButton(style: ButtonStyle, action: ButtonAction | null, at?: 
   const el = makeButton(style, a.text, { id: uid(), trigger: 'click', action: a.action }, at);
   st.addElements([el]);
   st.set({ rightTab: 'interact', selection: [el.id] });
-  toast(a.needsTarget ? `Button added — choose what it ${a.action === 'openUrl' ? 'opens' : 'acts on'} in the Interact tab` : `Button added: ${a.hint.toLowerCase()}. Try it with Present.`, 'info', 3200);
+  toast(a.needsTarget ? `Button added — choose what it ${a.action === 'openUrl' ? 'opens' : 'acts on'} in the Interact tab` : `Button added: ${a.hint.toLowerCase()}. Press I (or the pointer button under the canvas) to test it.`, 'info', 3200);
 }
 
 /** Small preview tile for a button style. */

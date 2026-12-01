@@ -7,6 +7,7 @@ import { effectLabel } from '../lib/animation/presets';
 import { Field, Seg } from '../ui/ui';
 import { Sect } from './DesignPanel';
 import { uid } from '../lib/util';
+import { TestButton } from './TestStage';
 
 const ACTIONS: { v: InteractionAction; label: string; target?: 'page' | 'element' | 'anim' | 'url' | 'media'; hint?: string }[] = [
   { v: 'nextPage', label: 'Next page' },
@@ -140,7 +141,8 @@ export function InteractPanel() {
             </div>
           );
         })}
-        <div className="small muted">Buttons work when you Present, and in view links and embeds (in the editor, clicking just selects). Tip: hide an item and “Show” it on click to build reveals, tooltips and quizzes.</div>
+        <div className="row" style={{ margin: '4px 0 8px' }}><TestButton label /><span className="small muted">or press <b>I</b>. Esc goes back to editing.</span></div>
+        <div className="small muted">Buttons also work when you Present, and in view links and embeds. Tip: hide an item and “Show” it on click to build reveals, tooltips and quizzes.</div>
       </Sect>
     </div>
   );

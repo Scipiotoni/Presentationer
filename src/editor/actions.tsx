@@ -166,6 +166,7 @@ export function useShortcuts(opts: { onPresent: () => void; onSave: () => void; 
       if (mod && k === 'z') { e.preventDefault(); if (e.shiftKey) st.redo(); else st.undo(); return; }
       if (mod && k === 'y') { e.preventDefault(); st.redo(); return; }
       if (mod && k === 's') { e.preventDefault(); opts.onSave(); return; }
+      if (st.testMode) return; // the test canvas handles its own keys
       if (k === 'f5' || (mod && k === 'enter')) { e.preventDefault(); opts.onPresent(); return; }
       if (e.key === '?' ) { opts.onShortcuts(); return; }
       if (mod && (k === '=' || k === '+')) { e.preventDefault(); st.set({ zoom: Math.min(8, st.zoom * 1.25) }); return; }
@@ -221,6 +222,7 @@ export function useShortcuts(opts: { onPresent: () => void; onSave: () => void; 
         st.set({ animPreview: !st.animPreview });
         toast(st.animPreview ? 'Animations hidden while editing (Play still plays them)' : 'Animations shown while editing', 'info', 1600);
       }
+      if (k === 'i') { import('./TestStage').then((m) => m.startTesting()); return; }
       if (k === 'm' && st.timelineOpen) { st.addStop(); toast('Pause added at the playhead', 'info', 1200); }
       if (k === 'n') st.addPage(st.pageId);
     };
@@ -280,6 +282,7 @@ export const SHORTCUTS: [string, string][] = [
   ['Any key (while paused at a pause point)', 'Continue playback'],
   ['M', 'Add a pause at the playhead'],
   ['A', 'Show / hide animations while editing'],
+  ['I', 'Test buttons and interactions on the canvas (Esc to stop)'],
   ['N', 'New page'],
   [`${modKey}+Enter or F5`, 'Present'],
   [`${modKey}+ + / - / 0 / 1`, 'Zoom in / out / fit / 100%'],

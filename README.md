@@ -81,7 +81,7 @@ The database is snapshotted a few seconds after each change and on shutdown, and
 
 ### Design editor
 - Any canvas size, with presets for slides, social posts, stories, reels, YouTube thumbnails, posters, A4/Letter, business cards, logos and banners. You can resize a design later and its content scales with it.
-- Element types: text (rich text, lists, gradient and outlined text, shadows, highlight, curved text), more than 50 shapes (with text inside, gradient or image fills, borders, rounded corners and adjustable star points), images and videos (crop, 14 shape masks, filters, borders), lines and arrows (7 cap styles, curves, dashes), freehand drawing (pen, marker, highlighter), charts (column, bar, stacked, line, area, pie, donut, radar, progress ring, with a data editor and "grow in" animation), tables, QR codes and groups.
+- Element types: text (rich text, lists, gradient and outlined text, shadows, highlight, curved text), more than 50 shapes (with text inside, gradient or image fills, borders, rounded corners and adjustable star points), images and videos (crop, 14 shape masks, filters, borders), lines and arrows (20 end styles including open and filled arrowheads, sharp arrows, half arrows, tails, circles, squares, diamonds, bars, crosses and a dotted end; each end can be a different style and size, with one-click presets and a swap button; curves and dashes), freehand drawing (pen, marker, highlighter), charts (column, bar, stacked, line, area, pie, donut, radar, progress ring, with a data editor and "grow in" animation), tables, QR codes and groups.
 - Precise controls:
   - numeric X/Y/W/H/rotation fields that you can drag to scrub and that accept maths such as `100*2`;
   - smart guides and snapping, plus an optional grid;
@@ -90,6 +90,14 @@ The database is snapshotted a few seconds after each change and on shutdown, and
   - copy/paste style, multi-select transforms, Alt-drag to duplicate, and nested groups (double-click to enter);
   - full undo/redo history and a keyboard shortcut for nearly everything (press `?`).
 - Colour tools: HSV picker with alpha, eyedropper, document colours, recent colours, palettes, and gradient editing (linear, radial and conic) with draggable stops.
+
+### Workspace layouts
+- The layout button in the top bar has presets: **Default**, **Canva-style** (wide asset panel, big page thumbnails), **PowerPoint-style** (slide list beside the canvas), **Focus** (compact, bigger canvas) and **Mirrored** (properties left, tools right).
+- Every panel can be resized:
+  - drag the edge of the tools panel, the properties panel, the page thumbnails or the timeline;
+  - double-click an edge to reset it;
+  - or use the sliders in the menu.
+- Pages can sit below or beside the canvas, tool labels can be hidden, and a compact mode tightens spacing. Any change is saved automatically as your own **Custom** layout on that device.
 
 ### Animation (the focus)
 - **About 60 preset effects**, grouped as entrance, emphasis, exit and motion. Effects include fade, rise, pan, fly, pop, bounce, drop, elastic, spring, wipe, split, iris, blur, flip, swing, stomp, tumble, typewriter, pulse, shake, wobble, jello, float, breathe, colour cycle and more. Each has a live mini-preview, and hovering a tile previews it on the canvas.
@@ -134,6 +142,7 @@ The database is snapshotted a few seconds after each change and on shutdown, and
   - continue after a pause point or play the next click step;
   - open a website, play or pause a video, or replay the page.
 - For animations, you pick the item and then one of its animations, or all of them. "Wait for button" makes an animation start only when the button is pressed.
+- **Test buttons without leaving the editor**: press `I` (or the pointer button under the canvas, or *Test buttons* in the Interact tab). The canvas runs the design live: buttons, pause points and click steps work, and the panels follow the page you're on so you can tweak and test again. Esc goes back to editing.
 - Buttons still work while playback is stopped at a pause point, so you can build quizzes and reveals that wait for the audience. Animations started by buttons keep running in real time during a pause.
 - Links to websites or pages, plus hover effects (grow, lift, glow, tilt and others). Buttons work when presenting and in view links and embeds.
 

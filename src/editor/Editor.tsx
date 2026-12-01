@@ -18,6 +18,9 @@ import { PageThumb } from '../render/PageView';
 import { PresentMode } from '../pages/Present';
 import { AIMenu, AISettingsDialog, ProofreadDialog } from './ai';
 import { MenuButton, Avatar, Popover, Menu, toast } from '../ui/ui';
+import { useLayout } from '../store/layout';
+import { Resizer, RowResizer, WorkspaceMenu } from './workspace';
+import { TestStage } from './TestStage';
 import { Designs } from '../api';
 import { normalizeDesign, newDesign } from '../lib/defaults';
 import { formatTime } from '../lib/util';
@@ -97,6 +100,7 @@ function TopBar({ onPresent, onShare, onExport, onHistory, onShortcuts, onCommen
           {others.length > 5 && <div className="avatar" style={{ background: '#64748b' }}>+{others.length - 5}</div>}
         </div>
       )}
+      <WorkspaceMenu />
       {designId && <button className="ibtn" title="Comments" onClick={onComments}><MessageSquare size={17} /></button>}
       <AIMenu />
       <button className="btn" title="Play this page's animations (K)" onClick={() => st.set({ timelineOpen: true, playing: !st.playing, playhead: st.playing ? st.playhead : 0 })}><Sparkles size={15} /> Preview</button>
@@ -115,38 +119,29 @@ function TopBar({ onPresent, onShare, onExport, onHistory, onShortcuts, onCommen
   );
 }
 
-function PagesBar() {
+/** Page thumbnails with reordering and a context menu: a strip under the canvas or a column beside it. */
+function PageList({ vertical }: { vertical: boolean }) {
   const pages = useEditor((s) => s.design.pages);
   const design = useEditor((s) => s.design);
   const pageId = useEditor((s) => s.pageId);
-  const timelineOpen = useEditor((s) => s.timelineOpen);
-  const notesOpen = useEditor((s) => s.notesOpen);
   const readOnly = useEditor((s) => s.readOnly);
+  const size = useLayout((s) => s.layout.pagesSize);
   const st = useEditor.getState();
   const [drag, setDrag] = useState<number | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null);
-  const page = pages.find((p) => p.id === pageId) ?? pages[0];
-  const thumbH = 70;
-  const thumbW = Math.min(150, (thumbH * design.width) / design.height);
+  const ratio = design.width / design.height;
+  // Bottom strip: size is the thumbnail height. Side column: size is the thumbnail width.
+  const thumbW = vertical ? size : Math.min(size * 2.4, size * ratio);
+  const thumbH = thumbW / ratio;
   return (
-    <div className="bottom">
-      {timelineOpen && <Timeline />}
-      {notesOpen && (
-        <div className="notes">
-          <textarea className="input" placeholder="Speaker notes for this page (shown in presenter view)…" value={page.notes} readOnly={readOnly} onChange={(e) => st.updatePage((p) => { p.notes = e.target.value; }, 'notes')} onKeyDown={(e) => e.stopPropagation()} />
-        </div>
-      )}
-      <div className="pagebar" style={{ height: thumbH + 40 }}>
-        <div className="row" style={{ flexDirection: 'column', gap: 2 }}>
-          <button className={`ibtn ${timelineOpen ? 'active' : ''}`} title="Timeline & keyframes" onClick={() => st.set({ timelineOpen: !timelineOpen, playing: false })}><Clock size={17} /></button>
-          <button className={`ibtn ${notesOpen ? 'active' : ''}`} title="Speaker notes" onClick={() => st.set({ notesOpen: !notesOpen })}><StickyNote size={17} /></button>
-        </div>
-        <div className="pages-strip">
-          {pages.map((p, i) => (
+    <>
+      <div className={vertical ? 'pages-col' : 'pages-strip'}>
+        {pages.map((p, i) => (
+          <div key={p.id} className="page-item">
+            {vertical && <span className="page-num">{i + 1}</span>}
             <div
-              key={p.id}
               className={`page-thumb ${p.id === pageId ? 'on' : ''}`}
-              style={{ width: thumbW, height: (thumbW * design.height) / design.width }}
+              style={{ width: thumbW, height: thumbH }}
               onClick={() => st.setPage(p.id)}
               onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, id: p.id }); }}
               draggable={!readOnly}
@@ -156,14 +151,13 @@ function PagesBar() {
               title={`Page ${i + 1}${p.name ? ` · ${p.name}` : ''} · ${formatTime(p.duration)}`}
             >
               <div style={{ borderRadius: 7, overflow: 'hidden' }}><PageThumb design={design} page={p} width={thumbW} time={999999} /></div>
-              <span className="num-badge">{i + 1}</span>
+              {!vertical && <span className="num-badge">{i + 1}</span>}
               {p.animations.length > 0 && <span className="anim-badge" title="Has animations"><Sparkles size={10} /></span>}
               {p.hidden && <div className="hidden-badge"><EyeOff size={16} /></div>}
             </div>
-          ))}
-          {!readOnly && <button className="add-page" title="Add page (N)" onClick={() => st.addPage(pageId)}><Plus size={20} /></button>}
-        </div>
-        <span className="small muted" style={{ whiteSpace: 'nowrap' }}>{pages.indexOf(page) + 1} / {pages.length}</span>
+          </div>
+        ))}
+        {!readOnly && <button className="add-page" style={vertical ? { width: thumbW, height: Math.max(36, thumbH * 0.5) } : { height: Math.max(36, thumbH) }} title="Add page (N)" onClick={() => st.addPage(pageId)}><Plus size={20} /></button>}
       </div>
       {menu && (
         <Popover anchor={{ x: menu.x, y: menu.y - 160 }} onClose={() => setMenu(null)}>
@@ -176,6 +170,51 @@ function PagesBar() {
           ]} />
         </Popover>
       )}
+    </>
+  );
+}
+
+/** PowerPoint-style column of pages beside the canvas. */
+function PagesSide() {
+  const mirrored = useLayout((s) => s.layout.mirrored);
+  return (
+    <>
+      {mirrored && <Resizer prop="pagesSize" dir={-1} edge="left" title="Drag to resize the page list" />}
+      <aside className="pages-side">
+        <PageList vertical />
+      </aside>
+      {!mirrored && <Resizer prop="pagesSize" dir={1} edge="right" title="Drag to resize the page list" />}
+    </>
+  );
+}
+
+function PagesBar() {
+  const pages = useEditor((s) => s.design.pages);
+  const pageId = useEditor((s) => s.pageId);
+  const timelineOpen = useEditor((s) => s.timelineOpen);
+  const notesOpen = useEditor((s) => s.notesOpen);
+  const readOnly = useEditor((s) => s.readOnly);
+  const layout = useLayout((s) => s.layout);
+  const st = useEditor.getState();
+  const page = pages.find((p) => p.id === pageId) ?? pages[0];
+  const strip = layout.pagesPos === 'bottom';
+  return (
+    <div className="bottom">
+      {timelineOpen && <Timeline />}
+      {notesOpen && (
+        <div className="notes">
+          <textarea className="input" placeholder="Speaker notes for this page (shown in presenter view)…" value={page.notes} readOnly={readOnly} onChange={(e) => st.updatePage((p) => { p.notes = e.target.value; }, 'notes')} onKeyDown={(e) => e.stopPropagation()} />
+        </div>
+      )}
+      <div className={`pagebar ${strip ? '' : 'slim'}`} style={strip ? { height: layout.pagesSize + (layout.compact ? 30 : 40) } : undefined}>
+        {strip && <RowResizer prop="pagesSize" title="Drag to resize the page thumbnails" />}
+        <div className="row" style={{ flexDirection: strip ? 'column' : 'row', gap: 2 }}>
+          <button className={`ibtn ${timelineOpen ? 'active' : ''}`} title="Timeline & keyframes" onClick={() => st.set({ timelineOpen: !timelineOpen, playing: false })}><Clock size={17} /></button>
+          <button className={`ibtn ${notesOpen ? 'active' : ''}`} title="Speaker notes" onClick={() => st.set({ notesOpen: !notesOpen })}><StickyNote size={17} /></button>
+        </div>
+        {strip ? <PageList vertical={false} /> : <div className="spacer" />}
+        <span className="small muted" style={{ whiteSpace: 'nowrap' }}>{pages.indexOf(page) + 1} / {pages.length}</span>
+      </div>
     </div>
   );
 }
@@ -199,9 +238,37 @@ export function Editor() {
   useShortcuts(shortcutOpts);
   const design = useEditor((s) => s.design);
   const title = useEditor((s) => s.title);
+  const layout = useLayout((s) => s.layout);
+  const leftOpen = useEditor((s) => !!s.leftTab && !s.readOnly);
+  const readOnly = useEditor((s) => s.readOnly);
+  const testMode = useEditor((s) => s.testMode);
+  const m = layout.mirrored;
+
+  const tools = (
+    <>
+      {!m && <Rail />}
+      {!m && <LeftPanel />}
+      {leftOpen && <Resizer prop="leftWidth" dir={m ? -1 : 1} edge={m ? 'left' : 'right'} title="Drag to resize the tools panel" />}
+      {m && <LeftPanel />}
+      {m && <Rail />}
+    </>
+  );
+  const props = (
+    <>
+      {!readOnly && m && (commentsOpen ? <CommentsPanel onClose={() => useEditor.setState({ commentsOpen: false })} /> : <Inspector />)}
+      {!readOnly && <Resizer prop="rightWidth" dir={m ? 1 : -1} edge={m ? 'right' : 'left'} title="Drag to resize the properties panel" />}
+      {!readOnly && !m && (commentsOpen ? <CommentsPanel onClose={() => useEditor.setState({ commentsOpen: false })} /> : <Inspector />)}
+      {readOnly && commentsOpen && <CommentsPanel onClose={() => useEditor.setState({ commentsOpen: false })} />}
+    </>
+  );
+  const canvas = testMode ? <TestStage /> : <Stage />;
+  const side = layout.pagesPos === 'side' ? <PagesSide /> : null;
 
   return (
-    <div className="editor">
+    <div
+      className={`editor ${layout.compact ? 'compact' : ''} ${layout.railLabels ? '' : 'rail-icons'} ${m ? 'mirrored' : ''}`}
+      style={{ ['--left-w' as string]: `${layout.leftWidth}px`, ['--right-w' as string]: `${layout.rightWidth}px`, ['--side-w' as string]: `${layout.pagesSize + 34}px` }}
+    >
       <TopBar
         onPresent={onPresent}
         onShare={() => setDialog('share')}
@@ -211,10 +278,7 @@ export function Editor() {
         onComments={() => useEditor.setState({ commentsOpen: !commentsOpen })}
       />
       <div className="workspace">
-        <Rail />
-        <LeftPanel />
-        <Stage />
-        {commentsOpen ? <CommentsPanel onClose={() => useEditor.setState({ commentsOpen: false })} /> : <Inspector />}
+        {m ? <>{props}{side}{canvas}{tools}</> : <>{tools}{side}{canvas}{props}</>}
       </div>
       <PagesBar />
       {dialog === 'share' && <ShareDialog onClose={() => setDialog(null)} />}

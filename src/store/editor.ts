@@ -47,6 +47,8 @@ export interface EditorState {
   animPreview: boolean;
   /** Id of the pause point playback is currently waiting at. */
   heldStop: string | null;
+  /** The canvas runs the design live so buttons and interactions can be tried. */
+  testMode: boolean;
   autoKey: boolean;
   selectedAnimId: string | null;
   selectedKf: { elId: string; prop: AnimProp; id: string } | null;
@@ -191,6 +193,7 @@ export const useEditor = create<EditorStore>()((set, get) => ({
   timelineMode: 'page',
   animPreview: true,
   heldStop: null,
+  testMode: false,
   autoKey: false,
   selectedAnimId: null,
   selectedKf: null,
@@ -214,6 +217,7 @@ export const useEditor = create<EditorStore>()((set, get) => ({
       designId, title, role, design, base: design, version, readOnly: !!readOnly, dirty: false, saveState: 'saved',
       pageId: design.pages[0]?.id ?? '', selection: [], past: [], future: [], editingTextId: null, cropId: null,
       enteredGroup: null, playhead: 0, playing: false, selectedAnimId: null, selectedKf: null, gestureBase: null,
+      testMode: false, heldStop: null,
     }),
 
   set: (p) => set(p),

@@ -294,15 +294,53 @@ export const PathContent = memo(function PathContent({ el }: { el: PathElement }
   );
 });
 
-function capPath(cap: LineCap, size: number): { d: string; filled: boolean } | null {
-  const s = size;
+export interface CapShape {
+  /** Path in end-local coordinates: the line's end is at (0, 0) and the line arrives from -x. */
+  d: string;
+  /** fill = solid shape, stroke = drawn with the line's weight, both = outline shape. */
+  mode: 'fill' | 'stroke';
+  /** How far to pull the line back so it doesn't show through the end. */
+  inset: number;
+}
+
+export const LINE_CAPS: { v: LineCap; label: string }[] = [
+  { v: 'none', label: 'None' }, { v: 'round', label: 'Rounded' },
+  { v: 'arrow', label: 'Arrow' }, { v: 'arrowWide', label: 'Wide arrow' }, { v: 'triangle', label: 'Triangle' }, { v: 'triangleOpen', label: 'Open triangle' },
+  { v: 'stealth', label: 'Sharp arrow' }, { v: 'doubleArrow', label: 'Double arrow' }, { v: 'harpoon', label: 'Half arrow' }, { v: 'tail', label: 'Tail' },
+  { v: 'circle', label: 'Circle' }, { v: 'circleOpen', label: 'Open circle' }, { v: 'dot', label: 'Dot' }, { v: 'dots', label: 'Dotted end' },
+  { v: 'square', label: 'Square' }, { v: 'squareOpen', label: 'Open square' }, { v: 'diamond', label: 'Diamond' }, { v: 'diamondOpen', label: 'Open diamond' },
+  { v: 'bar', label: 'Bar' }, { v: 'cross', label: 'Cross' },
+];
+
+const circ = (cx: number, r: number) => `M${cx - r} 0 A${r} ${r} 0 1 0 ${cx + r} 0 A${r} ${r} 0 1 0 ${cx - r} 0 Z`;
+
+/** Shape of a line end. `s` is the base size (≈ line weight × size factor), `sw` the line weight. */
+export function capShape(cap: LineCap, s: number, sw: number): CapShape | null {
   switch (cap) {
-    case 'arrow': return { d: `M${-s * 1.6} ${-s * 1.1} L0 0 L${-s * 1.6} ${s * 1.1}`, filled: false };
-    case 'triangle': return { d: `M${-s * 2} ${-s * 1.2} L${s * 0.4} 0 L${-s * 2} ${s * 1.2} Z`, filled: true };
-    case 'circle': return { d: `M${-s * 1.1} 0 A${s * 1.1} ${s * 1.1} 0 1 0 ${s * 1.1} 0 A${s * 1.1} ${s * 1.1} 0 1 0 ${-s * 1.1} 0 Z`, filled: true };
-    case 'square': return { d: `M${-s} ${-s} H${s} V${s} H${-s} Z`, filled: true };
-    case 'diamond': return { d: `M${-s * 1.4} 0 L0 ${-s * 1.2} L${s * 1.4} 0 L0 ${s * 1.2} Z`, filled: true };
-    case 'bar': return { d: `M0 ${-s * 1.5} L0 ${s * 1.5}`, filled: false };
+    case 'arrow': return { d: `M${-s * 1.7} ${-s * 1.2} L0 0 L${-s * 1.7} ${s * 1.2}`, mode: 'stroke', inset: sw * 0.5 };
+    case 'arrowWide': return { d: `M${-s * 1.3} ${-s * 2} L0 0 L${-s * 1.3} ${s * 2}`, mode: 'stroke', inset: sw * 0.5 };
+    case 'harpoon': return { d: `M${-s * 2} ${-s * 1.4} L0 0`, mode: 'stroke', inset: sw * 0.5 };
+    case 'doubleArrow': return { d: `M${-s * 1.6} ${-s * 1.15} L0 0 L${-s * 1.6} ${s * 1.15} M${-s * 3} ${-s * 1.15} L${-s * 1.4} 0 L${-s * 3} ${s * 1.15}`, mode: 'stroke', inset: sw * 0.5 };
+    case 'triangle': return { d: `M${-s * 2.6} ${-s * 1.3} L0 0 L${-s * 2.6} ${s * 1.3} Z`, mode: 'fill', inset: s * 1.3 };
+    case 'triangleOpen': return { d: `M${-s * 2.6} ${-s * 1.3} L0 0 L${-s * 2.6} ${s * 1.3} Z`, mode: 'stroke', inset: s * 2.6 };
+    case 'stealth': return { d: `M0 0 L${-s * 3.2} ${-s * 1.4} L${-s * 2.2} 0 L${-s * 3.2} ${s * 1.4} Z`, mode: 'fill', inset: s * 1.6 };
+    case 'tail': return { d: `M${s * 0.2} ${-s * 1.3} L${-s * 1.4} 0 L${s * 0.2} ${s * 1.3}`, mode: 'stroke', inset: 0 };
+    case 'circle': return { d: circ(0, s * 1.15), mode: 'fill', inset: 0 };
+    case 'circleOpen': return { d: circ(-s * 1.15, s * 1.15), mode: 'stroke', inset: s * 2.3 };
+    case 'dot': return { d: circ(0, Math.max(sw * 0.5, s * 0.75)), mode: 'fill', inset: 0 };
+    case 'round': return { d: circ(0, sw / 2), mode: 'fill', inset: 0 };
+    case 'square': return { d: `M${-s} ${-s} H${s} V${s} H${-s} Z`, mode: 'fill', inset: 0 };
+    case 'squareOpen': return { d: `M${-s * 2} ${-s} H0 V${s} H${-s * 2} Z`, mode: 'stroke', inset: s * 2 };
+    case 'diamond': return { d: `M${-s * 1.5} 0 L0 ${-s * 1.25} L${s * 1.5} 0 L0 ${s * 1.25} Z`, mode: 'fill', inset: 0 };
+    case 'diamondOpen': return { d: `M${-s * 3} 0 L${-s * 1.5} ${-s * 1.25} L0 0 L${-s * 1.5} ${s * 1.25} Z`, mode: 'stroke', inset: s * 3 };
+    case 'bar': return { d: `M0 ${-s * 1.6} L0 ${s * 1.6}`, mode: 'stroke', inset: 0 };
+    case 'cross': return { d: `M${-s} ${-s} L${s} ${s} M${-s} ${s} L${s} ${-s}`, mode: 'stroke', inset: 0 };
+    case 'dots': {
+      // The line breaks up into a trail of dots.
+      const r = sw * 0.55 * Math.max(0.6, s / Math.max(3, sw));
+      const gap = r * 3.2;
+      return { d: [0, 1, 2].map((i) => circ(-r - i * gap, r * (1 - i * 0.18))).join(' '), mode: 'fill', inset: r * 2 + gap * 2 + r * 1.6 };
+    }
     default: return null;
   }
 }
@@ -316,24 +354,76 @@ export function linePathD(el: LineElement) {
   return { d: `M0 ${h} Q${w / 2} ${cy} ${w} ${h}`, a0, a1: -a0, cy };
 }
 
+/** The line's path with each end pulled back by the given distances (so open ends don't show the line through them). */
+function trimmedLine(el: LineElement, inset0: number, inset1: number) {
+  const h = el.height / 2;
+  const w = el.width;
+  if (!inset0 && !inset1) return linePathD(el).d;
+  if (!el.curve) {
+    const x0 = Math.min(inset0, w / 2);
+    const x1 = Math.max(w - inset1, x0);
+    return `M${x0} ${h} L${x1} ${h}`;
+  }
+  // Quadratic curve: cut at parameters a, b (arc length is close to linear in t for gentle curves).
+  const cy = h - el.curve * w * 0.5;
+  const P0 = [0, h];
+  const C = [w / 2, cy];
+  const P2 = [w, h];
+  let len = 0;
+  let prev = P0;
+  for (let i = 1; i <= 24; i++) {
+    const t = i / 24;
+    const pt = [(1 - t) ** 2 * P0[0] + 2 * t * (1 - t) * C[0] + t * t * P2[0], (1 - t) ** 2 * P0[1] + 2 * t * (1 - t) * C[1] + t * t * P2[1]];
+    len += Math.hypot(pt[0] - prev[0], pt[1] - prev[1]);
+    prev = pt;
+  }
+  const a = Math.min(0.49, inset0 / Math.max(1, len));
+  const b = Math.max(a, 1 - inset1 / Math.max(1, len));
+  const blossom = (u: number, v: number) => [0, 1].map((k) => (1 - u) * (1 - v) * P0[k] + ((1 - u) * v + u * (1 - v)) * C[k] + u * v * P2[k]);
+  const s0 = blossom(a, a);
+  const c = blossom(a, b);
+  const s1 = blossom(b, b);
+  return `M${s0[0]} ${s0[1]} Q${c[0]} ${c[1]} ${s1[0]} ${s1[1]}`;
+}
+
 export const LineContent = memo(function LineContent({ el }: { el: LineElement }) {
   const sw = el.stroke.width;
-  const { d, a0, a1 } = linePathD(el);
-  const start = capPath(el.startCap, Math.max(3, sw));
-  const end = capPath(el.endCap, Math.max(3, sw));
+  const { a0, a1 } = linePathD(el);
+  const base = Math.max(3, sw);
+  const start = capShape(el.startCap, base * (el.startSize ?? 1), sw);
+  const end = capShape(el.endCap, base * (el.endSize ?? 1), sw);
+  const d = trimmedLine(el, start?.inset ?? 0, end?.inset ?? 0);
   const h = el.height / 2;
+  const capProps = (c: CapShape) => ({
+    d: c.d,
+    fill: c.mode === 'fill' ? el.stroke.color : 'none',
+    stroke: c.mode === 'stroke' ? el.stroke.color : 'none',
+    strokeWidth: c.mode === 'stroke' ? sw : 0,
+    strokeLinecap: 'round' as const,
+    strokeLinejoin: 'round' as const,
+  });
   return (
     <svg width="100%" height="100%" viewBox={`0 0 ${el.width} ${el.height}`} style={{ overflow: 'visible', display: 'block' }}>
       <path d={d} fill="none" stroke={el.stroke.color} strokeWidth={sw} strokeLinecap={el.lineCap} strokeDasharray={dash(el.stroke.style, sw)} />
-      {start && (
-        <path transform={`translate(0 ${h}) rotate(${180 + a0})`} d={start.d} fill={start.filled ? el.stroke.color : 'none'} stroke={el.stroke.color} strokeWidth={start.filled ? 0 : sw} strokeLinecap="round" strokeLinejoin="round" />
-      )}
-      {end && (
-        <path transform={`translate(${el.width} ${h}) rotate(${a1})`} d={end.d} fill={end.filled ? el.stroke.color : 'none'} stroke={el.stroke.color} strokeWidth={end.filled ? 0 : sw} strokeLinecap="round" strokeLinejoin="round" />
-      )}
+      {start && <path transform={`translate(0 ${h}) rotate(${180 + a0})`} {...capProps(start)} />}
+      {end && <path transform={`translate(${el.width} ${h}) rotate(${a1})`} {...capProps(end)} />}
     </svg>
   );
 });
+
+/** Small preview of a line end, for pickers. */
+export function CapPreview({ cap, flip, size = 1, width = 56 }: { cap: LineCap; flip?: boolean; size?: number; width?: number }) {
+  const sw = 3;
+  const c = capShape(cap, Math.max(3, sw) * size, sw);
+  const x1 = width - 10;
+  const inset = c?.inset ?? 0;
+  return (
+    <svg viewBox={`0 0 ${width} 24`} width={width} height={24} style={{ display: 'block', transform: flip ? 'scaleX(-1)' : undefined }}>
+      <path d={`M6 12 L${x1 - inset} 12`} stroke="currentColor" strokeWidth={sw} strokeLinecap="butt" />
+      {c && <path transform={`translate(${x1} 12)`} d={c.d} fill={c.mode === 'fill' ? 'currentColor' : 'none'} stroke={c.mode === 'stroke' ? 'currentColor' : 'none'} strokeWidth={c.mode === 'stroke' ? sw : 0} strokeLinejoin="round" strokeLinecap="round" />}
+    </svg>
+  );
+}
 
 // ─────────── QR ───────────
 export const QRContent = memo(function QRContent({ el }: { el: QRElement }) {

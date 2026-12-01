@@ -4,7 +4,7 @@ import {
   AlignStartVertical, AlignLeft, AlignCenter, AlignRight, AlignJustify, Bold, Italic, Underline, Strikethrough,
   List, ListOrdered, ArrowUpToLine, ArrowDownToLine, FoldVertical, FlipHorizontal, FlipVertical, Lock, Unlock,
   ChevronsUp, ChevronsDown, ArrowUp, ArrowDown, Crop, Plus, Minus, Trash2, Group, Ungroup, Type, CaseSensitive,
-  AlignHorizontalSpaceAround, AlignVerticalSpaceAround, Eye, EyeOff, Link2,
+  AlignHorizontalSpaceAround, AlignVerticalSpaceAround, Eye, EyeOff, Link2, ArrowLeftRight,
 } from 'lucide-react';
 import { useEditor } from '../store/editor';
 import type { DesignElement, TextStyle, ShapeKind, MaskKind, LineCap, ChartElement, Filters, PlaceholderRole } from '../lib/types';
@@ -15,7 +15,7 @@ import { SHAPE_CATALOG, MASKS, shapeGeometry } from '../lib/shapes';
 import { DEFAULT_TEXT_STYLE, ELEMENT_LABELS } from '../lib/defaults';
 import { applyKeyframes } from '../lib/animation/engine';
 import { execOnSelection } from './TextEditor';
-import { pieColors } from '../render/content';
+import { pieColors, LINE_CAPS, CapPreview } from '../render/content';
 import { AITextTools, UpscaleTools } from './ai';
 import { layoutRoleLabel } from '../lib/layouts';
 
@@ -414,10 +414,46 @@ function MediaSection({ el }: { el: Extract<DesignElement, { type: 'image' | 'vi
 }
 
 // ─────────── line ───────────
-const CAPS: { v: LineCap; label: string }[] = [
-  { v: 'none', label: 'None' }, { v: 'arrow', label: 'Arrow' }, { v: 'triangle', label: 'Triangle' }, { v: 'circle', label: 'Circle' },
-  { v: 'square', label: 'Square' }, { v: 'diamond', label: 'Diamond' }, { v: 'bar', label: 'Bar' },
+const CAP_PRESETS: { label: string; start: LineCap; end: LineCap }[] = [
+  { label: 'Plain', start: 'none', end: 'none' },
+  { label: 'Arrow', start: 'none', end: 'arrow' },
+  { label: 'Solid arrow', start: 'none', end: 'triangle' },
+  { label: 'Both ends', start: 'triangle', end: 'triangle' },
+  { label: 'Sharp', start: 'tail', end: 'stealth' },
+  { label: 'Connector', start: 'circle', end: 'circle' },
+  { label: 'Pointer', start: 'dot', end: 'arrow' },
+  { label: 'Dotted end', start: 'none', end: 'dots' },
 ];
+
+/** Button showing a line end; opens a grid of every end style plus a size slider. */
+function CapPicker({ value, size, flip, onChange, onSize, g }: {
+  value: LineCap; size: number; flip?: boolean; onChange: (c: LineCap) => void; onSize: (v: number) => void; g: ReturnType<typeof useGesture>;
+}) {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const label = LINE_CAPS.find((c) => c.v === value)?.label ?? value;
+  return (
+    <>
+      <button className="select cap-btn" title={label} onClick={(e) => setAnchor(anchor ? null : e.currentTarget)}>
+        <CapPreview cap={value} flip={flip} size={Math.min(size, 1.6)} />
+        <span>{label}</span>
+      </button>
+      {anchor && (
+        <Popover anchor={anchor} onClose={() => setAnchor(null)} width={292} placement="left">
+          <div className="cap-grid">
+            {LINE_CAPS.map((c) => (
+              <button key={c.v} className={`cap-cell ${c.v === value ? 'on' : ''}`} title={c.label} onClick={() => onChange(c.v)}>
+                <CapPreview cap={c.v} flip={flip} width={52} />
+                <span>{c.label}</span>
+              </button>
+            ))}
+          </div>
+          <Field label="Size"><RangeField value={Math.round(size * 100)} min={40} max={400} step={10} unit="%" onChange={(v) => onSize(v / 100)} {...g} /></Field>
+        </Popover>
+      )}
+    </>
+  );
+}
+
 function LineSection({ el }: { el: Extract<DesignElement, { type: 'line' }> }) {
   const st = useEditor.getState();
   const g = useGesture();
@@ -427,16 +463,29 @@ function LineSection({ el }: { el: Extract<DesignElement, { type: 'line' }> }) {
       <Field label="Colour"><ColorInput value={el.stroke.color} onChange={(c) => upd((e) => { e.stroke.color = c; }, 'lc')} {...g} /></Field>
       <Field label="Weight"><RangeField value={el.stroke.width} min={1} max={80} onChange={(w) => upd((e) => { e.stroke.width = w; e.height = Math.max(e.height, w * 4); }, 'lw')} {...g} /></Field>
       <Field label="Style">
-        <Seg value={el.stroke.style} onChange={(s) => upd((e) => { e.stroke.style = s; })} options={[{ value: 'solid', label: 'Solid' }, { value: 'dashed', label: 'Dash' }, { value: 'dotted', label: 'Dots' }]} />
+        <Seg value={el.stroke.style} onChange={(s) => upd((e) => { e.stroke.style = s; if (s === 'dotted' && e.lineCap === 'butt') e.lineCap = 'round'; })} options={[{ value: 'solid', label: 'Solid' }, { value: 'dashed', label: 'Dash' }, { value: 'dotted', label: 'Dots' }]} />
       </Field>
+      <div className="cap-presets">
+        {CAP_PRESETS.map((p) => (
+          <button key={p.label} className={`cap-preset ${el.startCap === p.start && el.endCap === p.end ? 'on' : ''}`} title={p.label} onClick={() => upd((e) => { e.startCap = p.start; e.endCap = p.end; })}>
+            <span style={{ display: 'flex' }}><CapPreview cap={p.start} flip width={26} /><CapPreview cap={p.end} width={26} /></span>
+          </button>
+        ))}
+      </div>
       <Field label="Start">
-        <select className="select" value={el.startCap} onChange={(ev) => upd((e) => { e.startCap = ev.target.value as LineCap; })}>{CAPS.map((c) => <option key={c.v} value={c.v}>{c.label}</option>)}</select>
+        <CapPicker value={el.startCap} size={el.startSize ?? 1} flip g={g} onChange={(c) => upd((e) => { e.startCap = c; })} onSize={(v) => upd((e) => { e.startSize = v; }, 'capS')} />
       </Field>
       <Field label="End">
-        <select className="select" value={el.endCap} onChange={(ev) => upd((e) => { e.endCap = ev.target.value as LineCap; })}>{CAPS.map((c) => <option key={c.v} value={c.v}>{c.label}</option>)}</select>
+        <CapPicker value={el.endCap} size={el.endSize ?? 1} g={g} onChange={(c) => upd((e) => { e.endCap = c; })} onSize={(v) => upd((e) => { e.endSize = v; }, 'capE')} />
       </Field>
+      <div className="row" style={{ justifyContent: 'flex-end', margin: '-2px 0 6px' }}>
+        <button className="btn sm ghost" title="Swap the start and end" onClick={() => upd((e) => {
+          const [a, b, sa, sb] = [e.startCap, e.endCap, e.startSize, e.endSize];
+          e.startCap = b; e.endCap = a; e.startSize = sb; e.endSize = sa;
+        })}><ArrowLeftRight size={13} /> Swap ends</button>
+      </div>
       <Field label="Curve"><RangeField value={Math.round(el.curve * 100)} min={-100} max={100} onChange={(v) => upd((e) => { e.curve = v / 100; e.height = Math.max(24, Math.abs(v / 100) * e.width * 0.6 + e.stroke.width * 4); }, 'curve')} {...g} /></Field>
-      <Field label="Ends">
+      <Field label="Line tips">
         <Seg value={el.lineCap} onChange={(c) => upd((e) => { e.lineCap = c; })} options={[{ value: 'butt', label: 'Flat' }, { value: 'round', label: 'Round' }, { value: 'square', label: 'Square' }]} />
       </Field>
     </Sect>

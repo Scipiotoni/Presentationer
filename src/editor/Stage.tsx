@@ -7,6 +7,7 @@ import { PageView } from '../render/PageView';
 import { TransitionView } from '../render/TransitionView';
 import { ShapeContent, TableContent } from '../render/content';
 import { TextEditor } from './TextEditor';
+import { TestButton } from './TestStage';
 import { absBox, boxAabb, rectIntersects, rotatePt, scaleElementContent, unionRect, type Box, type Rect } from '../lib/geometry';
 import { buildSchedule, findElement, applyKeyframes, walkElements } from '../lib/animation/engine';
 import { samplePath } from '../lib/animation/presets';
@@ -949,6 +950,7 @@ export function Stage() {
         <button className={`ibtn ${tool === 'select' ? 'active' : ''}`} title="Select (V)" onClick={() => st.set({ tool: 'select' })}><MousePointer2 size={16} /></button>
         <button className={`ibtn ${tool === 'hand' ? 'active' : ''}`} title="Pan (H or hold Space)" onClick={() => st.set({ tool: 'hand' })}><Hand size={16} /></button>
         <button className={`ibtn ${tool === 'draw' ? 'active' : ''}`} title="Draw (P)" onClick={() => st.set({ tool: tool === 'draw' ? 'select' : 'draw', leftTab: 'draw' })}><Pencil size={16} /></button>
+        {!readOnly && <><span className="tools-sep" /><TestButton /></>}
         {tool === 'motionPath' && (
           <>
             <span className="small" style={{ alignSelf: 'center', padding: '0 6px', fontWeight: 600 }}>Click to add points · Enter to finish</span>

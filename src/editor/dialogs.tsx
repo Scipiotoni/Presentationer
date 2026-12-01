@@ -327,7 +327,7 @@ export function CommentsPanel({ onClose }: { onClose: () => void }) {
   };
   const roots = list.filter((c) => !c.parentId && (showResolved || !c.resolved));
   return (
-    <aside className="inspector" style={{ width: 320 }}>
+    <aside className="inspector">
       <div className="inspector-tabs" style={{ alignItems: 'center', paddingBottom: 8 }}>
         <b style={{ flex: 1, paddingLeft: 4 }}><MessageSquare size={14} /> Comments</b>
         <label className="row small">Resolved <Toggle on={showResolved} onChange={setShowResolved} /></label>
