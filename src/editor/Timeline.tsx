@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Play, Pause, SkipBack, X, ChevronRight, ChevronDown, Diamond, Repeat, Maximize2, Circle, Type, Square, Image as ImageIcon,
-  Shapes, Minus, Table, BarChart3, QrCode, Group, PenLine, Film, Flag, Sparkles, Trash2, Clapperboard, Layers,
+  Shapes, Minus, Table, BarChart3, QrCode, Group, PenLine, Film, Globe, Flag, Sparkles, Trash2, Clapperboard, Layers,
 } from 'lucide-react';
 import { useEditor, globalOffset } from '../store/editor';
 import { useLayout } from '../store/layout';
@@ -16,7 +16,7 @@ import { pageOffsets, stopCrossed } from '../lib/stops';
 
 export const TYPE_ICONS: Record<DesignElement['type'], React.ReactNode> = {
   text: <Type size={13} />, shape: <Shapes size={13} />, image: <ImageIcon size={13} />, video: <Film size={13} />, icon: <Square size={13} />,
-  line: <Minus size={13} />, path: <PenLine size={13} />, chart: <BarChart3 size={13} />, table: <Table size={13} />, qr: <QrCode size={13} />, group: <Group size={13} />,
+  line: <Minus size={13} />, path: <PenLine size={13} />, chart: <BarChart3 size={13} />, table: <Table size={13} />, qr: <QrCode size={13} />, group: <Group size={13} />, embed: <Globe size={13} />,
 };
 
 const PAGE_RESET = { selection: [], editingTextId: null, cropId: null, enteredGroup: null, selectedAnimId: null, selectedKf: null };

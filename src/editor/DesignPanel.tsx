@@ -20,6 +20,7 @@ import { execOnSelection } from './TextEditor';
 import { pieColors, LINE_CAPS, CapPreview } from '../render/content';
 import { AITextTools } from './ai';
 import { ImageAISection } from './imageAI';
+import { EmbedSection } from './EmbedSection';
 import { layoutRoleLabel } from '../lib/layouts';
 
 const BLEND_MODES = ['normal', 'multiply', 'screen', 'overlay', 'darken', 'lighten', 'color-dodge', 'color-burn', 'hard-light', 'soft-light', 'difference', 'exclusion', 'hue', 'saturation', 'color', 'luminosity'];
@@ -192,6 +193,7 @@ export function DesignPanel() {
         </Sect>
       )}
       {!multi && first.type === 'chart' && <ChartSection el={first} />}
+      {!multi && first.type === 'embed' && <EmbedSection el={first} />}
       {!multi && first.type === 'table' && <TableSection el={first} />}
       {!multi && first.type === 'qr' && (
         <Sect title="QR code">

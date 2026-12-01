@@ -36,10 +36,65 @@ export const RAIL: { id: LeftTab; label: string; icon: React.ReactNode }[] = [
   { id: 'illustrations', label: 'Stickers', icon: <Sticker size={20} /> },
   { id: 'backgrounds', label: 'Backgrounds', icon: <Wallpaper size={20} /> },
   { id: 'uploads', label: 'Uploads', icon: <Upload size={20} /> },
+  { id: 'embeds', label: 'Embed', icon: <Globe size={20} /> },
   { id: 'brand', label: 'Brand', icon: <Briefcase size={20} /> },
   { id: 'draw', label: 'Draw', icon: <PenTool size={20} /> },
   { id: 'layers', label: 'Layers', icon: <Layers size={20} /> },
 ];
+
+const EMBED_EXAMPLES: { label: string; hint: string; sample: string }[] = [
+  { label: 'Google Maps', hint: 'In Google Maps: Share → Copy link (or "Embed a map" → copy HTML)', sample: 'https://www.google.com/maps/place/Sagrada+Fam%C3%ADlia/@41.4036,2.1744,17z' },
+  { label: 'YouTube', hint: 'Any video or Shorts link; a ?t= time starts it there', sample: 'https://www.youtube.com/watch?v=aqz-KE-bpKQ' },
+  { label: 'Website', hint: 'Any https site. Sites that forbid framing become link cards', sample: 'https://en.wikipedia.org/wiki/Presentation' },
+  { label: 'Google Slides / Docs', hint: 'Share the file as "Anyone with the link", then paste it', sample: '' },
+  { label: 'Figma', hint: 'Share → Copy link', sample: '' },
+  { label: 'Spotify, Vimeo, Loom, CodePen', hint: 'Paste a track, playlist, video or pen link', sample: '' },
+];
+
+function EmbedPanel() {
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const go = async (t = text) => {
+    if (!t.trim() || busy) return;
+    setBusy(true);
+    try {
+      const { insertEmbed } = await import('./embedInsert');
+      if (await insertEmbed(t)) setText('');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="leftpanel-body">
+      <div className="small muted" style={{ marginBottom: 8, lineHeight: 1.45 }}>Show a live website, map, video or document on your page. It's fully usable when presenting and in share links.</div>
+      <textarea
+        className="input"
+        rows={3}
+        placeholder="Paste a link: Google Maps, YouTube, any website… or type a place (e.g. “Eiffel Tower”) for a map"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); go(); } }}
+        style={{ width: '100%', resize: 'vertical' }}
+      />
+      <button className="btn primary block" style={{ marginTop: 8 }} disabled={!text.trim() || busy} onClick={() => go()}>
+        {busy ? <Loader2 size={14} className="spin" /> : <Globe size={14} />} Embed
+      </button>
+      <div className="section-title" style={{ marginTop: 14 }}>What you can embed</div>
+      {EMBED_EXAMPLES.map((x) => (
+        <div key={x.label} className="embed-example">
+          <div className="row" style={{ justifyContent: 'space-between' }}>
+            <b>{x.label}</b>
+            {x.sample && <button className="btn sm ghost" onClick={() => go(x.sample)} disabled={busy}>Try it</button>}
+          </div>
+          <div className="small muted">{x.hint}</div>
+        </div>
+      ))}
+      <div className="small muted" style={{ marginTop: 10, lineHeight: 1.45 }}>
+        Tip: you can also paste a link straight onto the canvas (Ctrl+V). In the editor, double-click an embed to scroll, pan or play it. Downloads (PNG, PDF, video) show a link card instead.
+      </div>
+    </div>
+  );
+}
 
 export function Rail() {
   const tab = useEditor((s) => s.leftTab);
@@ -78,6 +133,7 @@ export function LeftPanel() {
       {tab === 'uploads' && <UploadsPanel />}
       {tab === 'brand' && <BrandPanel />}
       {tab === 'draw' && <DrawPanel />}
+      {tab === 'embeds' && <EmbedPanel />}
       {tab === 'layers' && <LayersPanel />}
     </aside>
   );

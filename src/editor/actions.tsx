@@ -175,6 +175,7 @@ export function useShortcuts(opts: { onPresent: () => void; onSave: () => void; 
       if (mod && k === '0') { e.preventDefault(); st.set({ zoom: st.fitZoom }); return; }
       if (mod && k === '1') { e.preventDefault(); st.set({ zoom: 1 }); return; }
       if (e.key === 'Escape') {
+        if (st.embedActive) { st.set({ embedActive: null }); return; }
         if (st.bgSelected) { st.set({ bgSelected: false }); return; }
         if (st.tool !== 'select') st.set({ tool: 'select' });
         else if (st.cropId) st.set({ cropId: null });
@@ -268,6 +269,9 @@ export function useShortcuts(opts: { onPresent: () => void; onSave: () => void; 
         e.preventDefault();
         if (/^https?:\/\/\S+\.(png|jpe?g|gif|webp|svg)(\?\S*)?$/i.test(text.trim())) {
           import('./insert').then((m) => m.insertAsset({ kind: 'photo', url: text.trim(), width: 1200, height: 800 }));
+        } else if (/^(https?:\/\/\S+|<iframe[\s\S]+src=)/i.test(text.trim()) && !/\s/.test(text.trim().replace(/<iframe[\s\S]*$/i, ''))) {
+          // A pasted link (or <iframe> code) becomes an embed: website, Google Maps, YouTube…
+          import('./embedInsert').then((m) => m.insertEmbed(text.trim()));
         } else {
           import('./insert').then((m) => m.insertAsset({ kind: 'text', text: text.slice(0, 5000), style: { fontSize: 40 }, width: 900 }));
         }

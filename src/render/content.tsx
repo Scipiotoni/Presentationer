@@ -3,7 +3,7 @@ import { memo, useEffect, useMemo, useRef } from 'react';
 import QRCode from 'qrcode';
 import type {
   ChartElement, DesignElement, Fill, IconElement, ImageElement, LineCap, LineElement, PathElement, QRElement,
-  ShapeElement, TableElement, TextElement, TextStyle, VideoElement,
+  ShapeElement, TableElement, TextElement, TextStyle, VideoElement, EmbedElement,
 } from '../lib/types';
 import { fillToCss, fillToStyle, svgPaint, angleToVector } from '../lib/fill';
 import { shapeGeometry, maskClipPath } from '../lib/shapes';
@@ -751,3 +751,99 @@ export function pieColors(first: string, n: number) {
 
 export type { DesignElement };
 export { fillToCss };
+
+// ─────────── embeds (websites, maps, videos) ───────────
+const PROVIDER_NAMES: Record<EmbedElement['provider'], string> = {
+  map: 'Map', youtube: 'YouTube', vimeo: 'Vimeo', spotify: 'Spotify', loom: 'Loom', figma: 'Figma', google: 'Google', codepen: 'CodePen', website: 'Website',
+};
+
+function embedHost(url: string) {
+  try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return url; }
+}
+
+/** Static preview used in thumbnails, exports, and for sites that can't be framed. */
+function EmbedCard({ el }: { el: EmbedElement }) {
+  const r = useRenderCtx();
+  const base = Math.max(10, Math.min(el.width / 18, el.height / 6.5));
+  const radius = el.radius ?? Math.min(24, base);
+  const map = el.provider === 'map';
+  const video = ['youtube', 'vimeo', 'loom'].includes(el.provider);
+  const host = embedHost(el.sourceUrl || el.url);
+  const title = el.title || (map ? 'Map' : host);
+  const showImage = !!el.image && !map && el.width > base * 14;
+  const sideImage = showImage && el.width / el.height > 2.2;
+  const card = (
+    <div
+      style={{
+        position: 'absolute', inset: 0, borderRadius: radius, overflow: 'hidden', display: 'flex', flexDirection: sideImage ? 'row' : 'column',
+        background: video ? '#0f0f14' : '#ffffff', color: video ? '#fff' : '#0f172a', fontFamily: fontStack('Inter'),
+        boxShadow: 'inset 0 0 0 1px rgba(15,23,42,.12)',
+      }}
+    >
+      {map && (
+        <div style={{ flex: 1, minHeight: 0, position: 'relative', background: 'linear-gradient(135deg,#dbeafe,#dcfce7)' }}>
+          <svg width="100%" height="100%" style={{ position: 'absolute', inset: 0 }} preserveAspectRatio="none" viewBox="0 0 100 100">
+            <path d="M0 62 C 20 55, 35 70, 55 60 S 85 40, 100 48" stroke="#fff" strokeWidth="3.5" fill="none" />
+            <path d="M30 0 C 34 30, 28 60, 38 100" stroke="#fff" strokeWidth="2.5" fill="none" />
+            <path d="M70 0 L 64 100" stroke="#fde68a" strokeWidth="2" fill="none" />
+          </svg>
+          <svg viewBox="0 0 24 24" style={{ position: 'absolute', left: '50%', top: '42%', width: base * 2.6, height: base * 2.6, transform: 'translate(-50%,-75%)' }}>
+            <path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7z" fill="#ea4335" />
+            <circle cx="12" cy="9" r="2.6" fill="#7f1d1d" />
+          </svg>
+        </div>
+      )}
+      {video && (
+        <div style={{ flex: 1, minHeight: 0, display: 'grid', placeItems: 'center', background: el.image ? `center/cover url("${resolveSrc(el.image, r.exportMode)}")` : 'linear-gradient(135deg,#1e1b4b,#0f172a)' }}>
+          <div style={{ width: base * 3.6, height: base * 2.5, borderRadius: base * 0.7, background: el.provider === 'youtube' ? '#ff0033' : 'rgba(255,255,255,.18)', display: 'grid', placeItems: 'center' }}>
+            <svg viewBox="0 0 24 24" width={base * 1.4} height={base * 1.4}><path d="M8 5v14l11-7z" fill="#fff" /></svg>
+          </div>
+        </div>
+      )}
+      {showImage && (
+        <img src={resolveSrc(el.image!, r.exportMode)} alt="" crossOrigin="anonymous" draggable={false}
+          style={{ display: 'block', objectFit: 'cover', ...(sideImage ? { width: '38%', height: '100%' } : { width: '100%', height: '55%' }) }}
+          onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
+      )}
+      <div style={{ padding: `${base * 0.8}px ${base}px`, display: 'flex', flexDirection: 'column', gap: base * 0.3, justifyContent: 'center', minWidth: 0, flex: map || video ? 'none' : 1 }}>
+        <div style={{ fontWeight: 700, fontSize: base * 1.15, lineHeight: 1.2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</div>
+        {el.description && !map && !video && el.height > base * 7 && (
+          <div style={{ fontSize: base * 0.85, lineHeight: 1.35, opacity: 0.7, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>{el.description}</div>
+        )}
+        <div style={{ fontSize: base * 0.8, opacity: 0.6, display: 'flex', alignItems: 'center', gap: base * 0.35, whiteSpace: 'nowrap', overflow: 'hidden' }}>
+          <svg viewBox="0 0 24 24" width={base * 0.9} height={base * 0.9} fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10" /><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20" /></svg>
+          {map ? (el.map?.osm ? 'OpenStreetMap' : 'Google Maps') : `${PROVIDER_NAMES[el.provider] === 'Website' ? '' : PROVIDER_NAMES[el.provider] + ' · '}${host}`}
+        </div>
+      </div>
+    </div>
+  );
+  // When presenting, a card opens the link.
+  if (r.interactive && /^https?:/i.test(el.sourceUrl || '')) {
+    return <a href={el.sourceUrl} target="_blank" rel="noopener noreferrer" style={{ position: 'absolute', inset: 0, color: 'inherit', textDecoration: 'none' }}>{card}</a>;
+  }
+  return card;
+}
+
+export const EmbedContent = memo(function EmbedContent({ el }: { el: EmbedElement }) {
+  const r = useRenderCtx();
+  let url: string | null = null;
+  try { url = new URL(el.url).protocol === 'https:' ? el.url : null; } catch { url = null; }
+  if (!r.liveEmbeds || el.card || !url) return <EmbedCard el={el} />;
+  const usable = r.interactive || r.activeEmbed === el.id;
+  const radius = el.radius ?? 0;
+  return (
+    <div style={{ position: 'absolute', inset: 0, borderRadius: radius, overflow: 'hidden', background: '#eef2f7', border: el.border ? `${el.border.width}px ${el.border.style} ${el.border.color}` : undefined }}>
+      <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', color: '#94a3b8', fontFamily: fontStack('Inter'), fontSize: Math.max(12, Math.min(el.width, el.height) / 14) }}>Loading {PROVIDER_NAMES[el.provider].toLowerCase()}…</div>
+      <iframe
+        src={url}
+        title={el.title || 'Embedded content'}
+        loading="lazy"
+        referrerPolicy="strict-origin-when-cross-origin"
+        sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms allow-presentation"
+        allow="fullscreen; encrypted-media; picture-in-picture; clipboard-write; geolocation; autoplay"
+        allowFullScreen
+        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', border: 0, pointerEvents: usable ? 'auto' : 'none' }}
+      />
+    </div>
+  );
+});

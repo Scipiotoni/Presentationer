@@ -297,3 +297,8 @@ export const AI = {
   proofread: (items: { id: string; text: string }[]) =>
     api<{ fixes: { id: string; before: string; text: string }[]; cached: boolean }>('/ai/proofread', { body: { items } }),
 };
+
+export interface LinkInfo { finalUrl: string; embeddable: boolean | null; title: string | null; description: string | null; image: string | null; siteName: string | null }
+export const Embeds = {
+  info: (url: string) => api<LinkInfo>(`/embed/info?url=${encodeURIComponent(url)}`),
+};

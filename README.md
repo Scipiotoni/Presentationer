@@ -148,6 +148,24 @@ The database is snapshotted a few seconds after each change and on shutdown, and
     - *Fast 2× / 4×*: instant resampling plus sharpening. AI upscaling falls back to this if its model can't be downloaded.
   - "Restore the original image" undoes any AI edit.
 
+### Embeds (websites, Google Maps, videos, documents)
+- Use the **Embed** tab, or paste a link straight onto the canvas.
+- **Google Maps**:
+  - Works with place, search, directions and coordinate links, short `maps.app.goo.gl` links, and pasted "Embed a map" `<iframe>` code.
+  - You can also just type a place ("Eiffel Tower") to get a map.
+  - Change the place, zoom, or map / satellite view in the panel. No API key is needed.
+- OpenStreetMap links work too.
+- **Video, audio and design tools**: YouTube (including Shorts and `?t=` start times), Vimeo, Loom, Spotify, Figma, CodePen.
+- **Google Docs, Sheets, Slides, Forms and Drive files.**
+- **Any website**:
+  - The server checks whether the site allows being shown inside other sites (`X-Frame-Options` / CSP `frame-ancestors`), and reads its title, description and preview image.
+  - Sites that refuse are added as a **link card** that opens the site.
+- **How embeds behave in different places**:
+  - **When presenting and in share links**: they're live and usable.
+  - **In the editor**: double-click one to scroll, pan or play it; Esc stops.
+  - **In thumbnails and downloads**: they show a link card, which is clickable in PDFs.
+  - **Safety**: frames are sandboxed and only https pages are loaded.
+
 ### Buttons and interactivity
 - **Buttons**: the Elements panel has 8 button styles (pill, rounded, outline, soft, gradient, square, glass and circle) and one-click buttons that already do something: next page, back, go to page, home, toggle animation, play animation, show / hide an item, continue, open a website, play / pause a video and replay page. Any element can also act as a button.
 - **Button actions** (on click, double-click, mouse enter or mouse leave):

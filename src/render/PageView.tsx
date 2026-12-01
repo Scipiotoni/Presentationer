@@ -6,7 +6,7 @@ import {
 import { IDENTITY, type AnimState } from '../lib/animation/presets';
 import { fillToStyle } from '../lib/fill';
 import {
-  ChartContent, IconContent, ImageContent, LineContent, PathContent, QRContent, ShapeContent, TableContent, TextContent,
+  ChartContent, IconContent, ImageContent, LineContent, PathContent, QRContent, ShapeContent, TableContent, TextContent, EmbedContent,
   VideoContent, type UnitStyles,
 } from './content';
 import { RenderCtx } from './context';
@@ -25,6 +25,9 @@ export interface PageViewProps {
   stateOverrides?: Record<string, AnimState>;
   playing?: boolean;
   exportMode?: boolean;
+  /** Embeds load their live page (otherwise they show as link cards). */
+  liveEmbeds?: boolean;
+  activeEmbed?: string | null;
   mediaTime?: number;
   transparent?: boolean;
   style?: React.CSSProperties;
@@ -175,6 +178,7 @@ export const ElementView = memo(function ElementView({ el: rawEl, stateOverride:
       case 'line': content = <LineContent el={el} />; break;
       case 'path': content = <PathContent el={el} />; break;
       case 'qr': content = <QRContent el={el} />; break;
+      case 'embed': content = <EmbedContent el={el} />; break;
       case 'table': content = <TableContent el={el} />; break;
       case 'chart': {
         let progress = 1;
@@ -254,13 +258,17 @@ export const ElementView = memo(function ElementView({ el: rawEl, stateOverride:
 export function PageView({
   design, page, time = 0, animate = false, schedule, ghost = false, interactive = false, onInteraction, overrides,
   renderOverride, stateOverrides, playing = false, exportMode = false, mediaTime, transparent, style, className,
+  liveEmbeds = false, activeEmbed = null,
 }: PageViewProps) {
   const sched = useMemo(() => (animate ? schedule ?? buildSchedule(page) : null), [animate, schedule, page]);
   const ctx: PageCtx = {
     W: design.width, H: design.height, time, animate, schedule: sched, ghost, interactive, onInteraction, overrides, renderOverride,
     stateOverrides,
   };
-  const rctx = useMemo(() => ({ exportMode, playing, mediaTime }), [exportMode, playing, mediaTime]);
+  const rctx = useMemo(
+    () => ({ exportMode, playing, mediaTime, liveEmbeds: liveEmbeds && !exportMode, activeEmbed, interactive }),
+    [exportMode, playing, mediaTime, liveEmbeds, activeEmbed, interactive],
+  );
   return (
     <RenderCtx.Provider value={rctx}>
       <Ctx.Provider value={ctx}>

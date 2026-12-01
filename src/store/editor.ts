@@ -10,7 +10,7 @@ import { makePathPreset, type PresetItem, type PageStyle } from '../lib/animatio
 import { uid, clamp } from '../lib/util';
 
 export type SaveState = 'saved' | 'saving' | 'unsaved' | 'error' | 'offline';
-export type LeftTab = 'templates' | 'layouts' | 'elements' | 'text' | 'photos' | 'icons' | 'illustrations' | 'backgrounds' | 'uploads' | 'brand' | 'layers' | 'draw' | 'charts';
+export type LeftTab = 'templates' | 'layouts' | 'elements' | 'text' | 'photos' | 'icons' | 'illustrations' | 'backgrounds' | 'uploads' | 'brand' | 'layers' | 'draw' | 'charts' | 'embeds';
 export type Tool = 'select' | 'draw' | 'motionPath' | 'hand';
 
 const HISTORY_LIMIT = 200;
@@ -55,6 +55,8 @@ export interface EditorState {
   bgSelected: boolean;
   /** Selected point of a multi-point line. */
   linePoint: { id: string; index: number } | null;
+  /** Embed the user is interacting with on the canvas (double-clicked). */
+  embedActive: string | null;
   autoKey: boolean;
   selectedAnimId: string | null;
   selectedKf: { elId: string; prop: AnimProp; id: string } | null;
@@ -207,6 +209,7 @@ export const useEditor = create<EditorStore>()((set, get) => ({
   inspectorOpen: false,
   bgSelected: false,
   linePoint: null,
+  embedActive: null,
   autoKey: false,
   selectedAnimId: null,
   selectedKf: null,
@@ -384,7 +387,7 @@ export const useEditor = create<EditorStore>()((set, get) => ({
       for (const id of ids) (cur.has(id) ? cur.delete(id) : cur.add(id));
       sel = [...cur];
     }
-    set({ selection: sel, editingTextId: null, editingCell: null, cropId: s.cropId && sel.includes(s.cropId) ? s.cropId : null, selectedKf: null, bgSelected: false, linePoint: s.linePoint && sel.length === 1 && sel[0] === s.linePoint.id ? s.linePoint : null });
+    set({ selection: sel, editingTextId: null, editingCell: null, cropId: s.cropId && sel.includes(s.cropId) ? s.cropId : null, selectedKf: null, bgSelected: false, linePoint: s.linePoint && sel.length === 1 && sel[0] === s.linePoint.id ? s.linePoint : null, embedActive: s.embedActive && sel.includes(s.embedActive) ? s.embedActive : null });
   },
   addElements: (els, opts = {}) => {
     const pid = get().pageId;

@@ -154,6 +154,7 @@ export function scaleElementContent(el: DesignElement, sx: number, sy: number) {
       break;
     case 'image':
     case 'video':
+    case 'embed':
       if (el.radius) el.radius *= s;
       break;
     case 'group':

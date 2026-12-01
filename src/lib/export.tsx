@@ -103,6 +103,7 @@ export async function exportPdf(design: Design, pages: Page[], title: string, sc
     // Clickable links on top of the raster image.
     for (const el of pages[i].elements) {
       if (el.link?.type === 'url') pdf.link(el.x, el.y, el.width, el.height, { url: el.link.value });
+      else if (el.type === 'embed' && /^https?:/i.test(el.sourceUrl)) pdf.link(el.x, el.y, el.width, el.height, { url: el.sourceUrl });
     }
     onProgress((i + 1) / pages.length);
   }

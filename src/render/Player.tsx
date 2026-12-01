@@ -276,10 +276,10 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(
           toTime={t}
           progress={(now - trans.start) / page.transition.duration}
           transition={page.transition}
-          toProps={{ schedule, overrides, interactive: true, onInteraction, playing: !paused && !hold }}
+          toProps={{ schedule, overrides, interactive: true, onInteraction, playing: !paused && !hold, liveEmbeds: true }}
         />
       ) : (
-        <PageView design={design} page={page} time={t} animate schedule={schedule} interactive onInteraction={onInteraction} overrides={overrides} playing={!paused && !hold} />
+        <PageView design={design} page={page} time={t} animate schedule={schedule} interactive onInteraction={onInteraction} overrides={overrides} playing={!paused && !hold} liveEmbeds />
       )}
     </div>
   );

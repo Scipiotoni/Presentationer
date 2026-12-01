@@ -293,7 +293,7 @@ export function groupOf(children: DesignElement[]): GroupElement {
 
 export const ELEMENT_LABELS: Record<DesignElement['type'], string> = {
   text: 'Text', shape: 'Shape', image: 'Image', video: 'Video', icon: 'Graphic', line: 'Line', path: 'Drawing',
-  chart: 'Chart', table: 'Table', qr: 'QR code', group: 'Group',
+  chart: 'Chart', table: 'Table', qr: 'QR code', group: 'Group', embed: 'Embed',
 };
 
 export function elementLabel(el: DesignElement) {
@@ -303,6 +303,7 @@ export function elementLabel(el: DesignElement) {
     return t ? (t.length > 28 ? t.slice(0, 28) + '…' : t) : 'Text';
   }
   if (el.type === 'shape') return el.text?.html ? `Shape · ${el.text.html.replace(/<[^>]+>/g, '').slice(0, 18)}` : `Shape (${el.shape})`;
+  if (el.type === 'embed') return el.title ? `${el.provider === 'map' ? 'Map' : 'Embed'} · ${el.title.slice(0, 24)}` : 'Embed';
   return ELEMENT_LABELS[el.type];
 }
 

@@ -71,6 +71,7 @@ export function Stage() {
   const heldStop = useEditor((s) => s.heldStop);
   const bgSelected = useEditor((s) => s.bgSelected);
   const linePoint = useEditor((s) => s.linePoint);
+  const embedActive = useEditor((s) => s.embedActive);
   const tool = useEditor((s) => s.tool);
   const hoverId = useEditor((s) => s.hoverId);
   const guides = useEditor((s) => s.guides);
@@ -289,6 +290,7 @@ export function Stage() {
     if (tool === 'draw') return startDraw(e);
     if (tool === 'motionPath') return addPathPoint(e);
     const id = pickTarget(e.target);
+    if (st.embedActive && id !== st.embedActive) st.set({ embedActive: null });
     if (st.editingTextId && id === st.editingTextId) return;
     if (st.editingTextId) st.set({ editingTextId: null });
     if (st.editingCell && id !== st.editingCell.id) st.set({ editingCell: null });
@@ -736,6 +738,7 @@ export function Stage() {
       return st.set({ editingTextId: id, selection: [id] });
     }
     if (el.type === 'image' || el.type === 'video') return st.set({ cropId: id, selection: [id] });
+    if (el.type === 'embed') return st.set({ embedActive: id, selection: [id] });
     if (el.type === 'table') {
       const td = (e.target as HTMLElement).closest('[data-cell]') as HTMLElement | null;
       if (td) {
@@ -964,6 +967,8 @@ export function Stage() {
                 schedule={schedule}
                 ghost={!playing}
                 renderOverride={renderOverride}
+                liveEmbeds
+                activeEmbed={embedActive}
                 playing={playing && !heldStop}
                 mediaTime={playing && !heldStop ? undefined : time}
               />
@@ -1009,6 +1014,11 @@ export function Stage() {
             })()}
             {single && showHandles && handlesFor(single.b, single.el)}
             {single && showHandles && single.el.type !== 'line' && rotHandle(single.b)}
+            {single && single.el.type === 'embed' && !playing && (
+              <div className={`embed-hint ${embedActive === single.el.id ? 'on' : ''}`} style={S(single.b.cx, single.b.cy + single.b.h / 2)}>
+                {embedActive === single.el.id ? 'Using the embed · Esc or click outside to stop' : 'Double-click to scroll, pan or play it'}
+              </div>
+            )}
             {mr && showHandles && (
               <>
                 <div className="sel-box" style={{ ...S(mr.x, mr.y), width: mr.w * zoom, height: mr.h * zoom }} />

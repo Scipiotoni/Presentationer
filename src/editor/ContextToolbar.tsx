@@ -6,6 +6,7 @@ import {
   Sparkles, Move, Droplet, SlidersHorizontal, Copy, Lock, Unlock, Trash2, Minus, Plus, Crop, FlipHorizontal, FlipVertical,
   ChevronsUp, ChevronsDown, ArrowUp, ArrowDown, AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal,
   AlignCenterHorizontal, AlignEndHorizontal, Group, Ungroup, Square, Clock, Layers, Wand2, MoveHorizontal,
+  MousePointerClick, Link2, CreditCard, ExternalLink,
 } from 'lucide-react';
 import { useEditor } from '../store/editor';
 import type { DesignElement, TextStyle } from '../lib/types';
@@ -126,6 +127,7 @@ function TransparencyPop({ els }: { els: DesignElement[] }) {
 
 function TypeTools({ el }: { el: DesignElement }) {
   const st = useEditor.getState();
+  const embedActive = useEditor((s) => s.embedActive);
   const g = useGesture();
   const upd = (r: (e: DesignElement) => void, merge?: string) => st.updateEl(el.id, r as never, merge);
   switch (el.type) {
@@ -182,6 +184,18 @@ function TypeTools({ el }: { el: DesignElement }) {
         <>
           <ColorInput value={el.fg} onChange={(c) => upd((x) => { if (x.type === 'qr') x.fg = c; }, 'qrfg')} {...g} title="Code colour" />
           <ColorInput value={el.bg} onChange={(c) => upd((x) => { if (x.type === 'qr') x.bg = c; }, 'qrbg')} {...g} title="Background" />
+        </>
+      );
+    case 'embed':
+      return (
+        <>
+          {!el.card && (
+            <button className={`tb-btn ${embedActive === el.id ? 'on' : ''}`} title="Use the embed on the canvas: scroll, pan, play (or double-click it)"
+              onClick={() => st.set({ embedActive: embedActive === el.id ? null : el.id })}><MousePointerClick size={15} /><span>Use</span></button>
+          )}
+          <button className="tb-btn" title="Change the link, map place, zoom or view" onClick={() => openPanel('design')}><Link2 size={15} /><span>Edit link</span></button>
+          <button className={`tb-btn ${el.card ? 'on' : ''}`} title="Show as a link card instead of the live page" onClick={() => upd((e) => { if (e.type === 'embed') e.card = !e.card; })}><CreditCard size={15} /><span>Card</span></button>
+          <a className="tb-btn" href={el.sourceUrl} target="_blank" rel="noopener noreferrer" title="Open in a new tab"><ExternalLink size={15} /></a>
         </>
       );
     case 'chart': case 'table':

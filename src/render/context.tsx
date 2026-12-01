@@ -5,6 +5,12 @@ export interface RenderCtxValue {
   playing: boolean;
   /** When set (and not playing), media elements seek to this page time (ms). */
   mediaTime?: number;
+  /** Show embeds as live pages (editor canvas, presenting); otherwise as link cards. */
+  liveEmbeds?: boolean;
+  /** Embed the editor user is interacting with (double-clicked). */
+  activeEmbed?: string | null;
+  /** Presenting / viewing: embeds and link cards are usable. */
+  interactive?: boolean;
 }
 
 export const RenderCtx = createContext<RenderCtxValue>({ exportMode: false, playing: false });

@@ -300,9 +300,30 @@ export interface GroupElement extends BaseElement {
   children: DesignElement[];
 }
 
+/** A website, map, video or document shown in a frame. */
+export interface EmbedElement extends BaseElement {
+  type: 'embed';
+  /** Page loaded in the frame (https only). */
+  url: string;
+  /** The link as the user gave it (opened by "Open" and link cards). */
+  sourceUrl: string;
+  provider: 'map' | 'youtube' | 'vimeo' | 'spotify' | 'loom' | 'figma' | 'google' | 'codepen' | 'website';
+  title?: string;
+  description?: string;
+  /** Preview image for the link card. */
+  image?: string;
+  /** Show a link card instead of the live page (always the case in exports and thumbnails). */
+  card?: boolean;
+  /** The site refuses to be shown in frames. */
+  blocked?: boolean;
+  map?: { q?: string; ll?: [number, number]; z?: number; t?: 'm' | 'k'; saddr?: string; daddr?: string; osm?: boolean };
+  radius?: number;
+  border?: Stroke | null;
+}
+
 export type DesignElement =
   | TextElement | ShapeElement | ImageElement | VideoElement | IconElement | LineElement | PathElement
-  | ChartElement | TableElement | QRElement | GroupElement;
+  | ChartElement | TableElement | QRElement | GroupElement | EmbedElement;
 
 export type ElementType = DesignElement['type'];
 

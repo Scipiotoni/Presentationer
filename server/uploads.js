@@ -122,7 +122,7 @@ function isPrivateIp(ip) {
   return v === '::1' || v === '::' || v.startsWith('fc') || v.startsWith('fd') || v.startsWith('fe80') || v.startsWith('::ffff:');
 }
 
-async function assertPublicUrl(rawUrl) {
+export async function assertPublicUrl(rawUrl) {
   let u;
   try { u = new URL(rawUrl); } catch { throw bad('Invalid URL'); }
   if (!['http:', 'https:'].includes(u.protocol)) throw bad('Only http(s) URLs are allowed');
