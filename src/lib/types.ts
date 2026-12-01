@@ -163,6 +163,9 @@ export interface ImageElement extends BaseElement {
   radius?: number;
   border?: Stroke | null;
   credit?: string;
+  /** The image before an AI edit (background removal / upscaling), so it can be restored. */
+  originalSrc?: string;
+  originalSize?: [number, number];
 }
 
 export interface VideoElement extends BaseElement {

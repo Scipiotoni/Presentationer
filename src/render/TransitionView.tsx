@@ -165,38 +165,69 @@ function MorphView({ design, from, to, p, fromTime, toTime, exportMode, toProps 
   const toBg = fillToStyle(to.background);
   const bothSolid = from.background.type === 'solid' && to.background.type === 'solid';
   const morphPage: Page = { ...to, animations: [], elements: [] };
+
+  // Keep the real stacking order: everything is placed by its layer on the new page. Elements only on
+  // the old page sit just above the nearest matched element that was below them there.
+  type Group = 'from' | 'morph' | 'scaled' | 'to';
+  const toIndex = new Map(to.elements.map((e, i) => [e.id, i]));
+  const partner = new Map(pairs.map(([a, b]) => [a.id, b.id]));
+  const items: { z: number; group: Group; el: DesignElement }[] = [];
+  from.elements.forEach((a, i) => {
+    if (partner.has(a.id)) return;
+    let z = -1;
+    for (let j = i - 1; j >= 0; j--) {
+      const bId = partner.get(from.elements[j].id);
+      if (bId !== undefined) { z = (toIndex.get(bId) ?? 0) + 0.5; break; }
+    }
+    items.push({ z: z + i * 1e-4, group: 'from', el: a });
+  });
+  morphed.forEach((m) => items.push({ z: toIndex.get(m.id) ?? 0, group: 'morph', el: m }));
+  scaled.forEach((sc, i) => {
+    const bId = i % 2 === 1 ? sc.el.id : scaled[i + 1].el.id;
+    items.push({ z: (toIndex.get(bId) ?? 0) + (i % 2) * 1e-5, group: 'scaled', el: sc.el });
+  });
+  unmatchedTo.forEach((b) => items.push({ z: toIndex.get(b.id) ?? 0, group: 'to', el: b }));
+  items.sort((x, y) => x.z - y.z);
+  // Consecutive elements of the same kind share one layer.
+  const runs: { group: Group; els: DesignElement[] }[] = [];
+  for (const it of items) {
+    const last = runs[runs.length - 1];
+    if (last && last.group === it.group) last.els.push(it.el);
+    else runs.push({ group: it.group, els: [it.el] });
+  }
+  const scaledOverrides = Object.fromEntries(scaled.map((sc) => [sc.el.id, { ...IDENTITY, tx: sc.tx, ty: sc.ty, sx: sc.sx, sy: sc.sy, opacity: sc.opacity }]));
+  const renderRun = (r: { group: Group; els: DesignElement[] }, k: number) => {
+    switch (r.group) {
+      case 'from':
+        return (
+          <div key={k} style={{ ...layer, opacity: 1 - Math.min(1, p * 1.6) }}>
+            <PageView design={design} page={{ ...from, elements: r.els }} time={fromTime} animate transparent exportMode={exportMode} />
+          </div>
+        );
+      case 'morph':
+        return <div key={k} style={layer}><PageView design={design} page={{ ...morphPage, elements: r.els }} time={toTime} transparent exportMode={exportMode} /></div>;
+      case 'scaled':
+        return <div key={k} style={layer}><PageView design={design} page={{ ...morphPage, elements: r.els }} time={toTime} transparent exportMode={exportMode} stateOverrides={scaledOverrides} /></div>;
+      default:
+        return (
+          <div key={k} style={{ ...layer, opacity: Math.max(0, (p - 0.35) / 0.65) }}>
+            <PageView design={design} page={{ ...to, elements: r.els }} time={toTime} transparent animate schedule={toProps?.schedule} overrides={toProps?.overrides} exportMode={exportMode} />
+          </div>
+        );
+    }
+  };
   return (
-    <>
-      <div style={{ position: 'relative', width: design.width, height: design.height, overflow: 'hidden' }}>
-        {bothSolid ? (
-          <div style={{ ...layer, background: mixColors(fillColor(from.background), fillColor(to.background), p) }} />
-        ) : (
-          <>
-            <div style={{ ...layer, ...fromBg }} />
-            <div style={{ ...layer, ...toBg, opacity: p }} />
-          </>
-        )}
-        <div style={{ ...layer, opacity: 1 - Math.min(1, p * 1.6) }}>
-          <PageView design={design} page={{ ...from, elements: unmatchedFrom }} time={fromTime} animate transparent exportMode={exportMode} />
-        </div>
-        <div style={layer}>
-          <PageView design={design} page={{ ...morphPage, elements: morphed }} time={toTime} transparent exportMode={exportMode} />
-        </div>
-        <div style={layer}>
-          <PageView
-            design={design}
-            page={{ ...morphPage, elements: scaled.map((s) => s.el) }}
-            time={toTime}
-            transparent
-            exportMode={exportMode}
-            stateOverrides={Object.fromEntries(scaled.map((s) => [s.el.id, { ...IDENTITY, tx: s.tx, ty: s.ty, sx: s.sx, sy: s.sy, opacity: s.opacity }]))}
-          />
-        </div>
-        <div style={{ ...layer, opacity: Math.max(0, (p - 0.35) / 0.65) }}>
-          <PageView design={design} page={{ ...to, elements: unmatchedTo }} time={toTime} transparent animate schedule={toProps?.schedule} overrides={toProps?.overrides} exportMode={exportMode} />
-        </div>
-      </div>
-    </>
+    <div style={{ position: 'relative', width: design.width, height: design.height, overflow: 'hidden' }}>
+      {bothSolid ? (
+        <div style={{ ...layer, background: mixColors(fillColor(from.background), fillColor(to.background), p) }} />
+      ) : (
+        <>
+          <div style={{ ...layer, ...fromBg }} />
+          <div style={{ ...layer, ...toBg, opacity: p }} />
+        </>
+      )}
+      {runs.map(renderRun)}
+    </div>
   );
 }
 

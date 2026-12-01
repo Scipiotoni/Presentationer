@@ -15,6 +15,10 @@ export interface WorkspaceLayout {
   timelineHeight: number;
   railLabels: boolean;
   compact: boolean;
+  /** Canva-style contextual toolbar above the canvas. */
+  floatingToolbar: boolean;
+  /** The properties panel only opens when asked for (toolbar buttons), like Canva. */
+  autoHideInspector: boolean;
 }
 
 export type PresetId = 'default' | 'canva' | 'powerpoint' | 'focus' | 'mirrored' | 'custom';
@@ -29,23 +33,23 @@ export const LIMITS = {
 export const PRESETS: { id: Exclude<PresetId, 'custom'>; label: string; hint: string; layout: WorkspaceLayout }[] = [
   {
     id: 'default', label: 'Default', hint: 'Tools left, properties right, pages below',
-    layout: { leftWidth: 336, rightWidth: 308, mirrored: false, pagesPos: 'bottom', pagesSize: 70, timelineHeight: 270, railLabels: true, compact: false },
+    layout: { leftWidth: 336, rightWidth: 308, mirrored: false, pagesPos: 'bottom', pagesSize: 70, timelineHeight: 270, railLabels: true, compact: false, floatingToolbar: false, autoHideInspector: false },
   },
   {
-    id: 'canva', label: 'Canva-style', hint: 'Wide asset panel, slim properties, big page thumbnails',
-    layout: { leftWidth: 390, rightWidth: 276, mirrored: false, pagesPos: 'bottom', pagesSize: 96, timelineHeight: 250, railLabels: true, compact: false },
+    id: 'canva', label: 'Canva-style', hint: 'Floating toolbar above the canvas; the properties panel opens only when you need it',
+    layout: { leftWidth: 390, rightWidth: 300, mirrored: false, pagesPos: 'bottom', pagesSize: 96, timelineHeight: 250, railLabels: true, compact: false, floatingToolbar: true, autoHideInspector: true },
   },
   {
     id: 'powerpoint', label: 'PowerPoint-style', hint: 'Slide list beside the canvas, roomy format pane',
-    layout: { leftWidth: 300, rightWidth: 340, mirrored: false, pagesPos: 'side', pagesSize: 150, timelineHeight: 260, railLabels: false, compact: false },
+    layout: { leftWidth: 300, rightWidth: 340, mirrored: false, pagesPos: 'side', pagesSize: 150, timelineHeight: 260, railLabels: false, compact: false, floatingToolbar: false, autoHideInspector: false },
   },
   {
     id: 'focus', label: 'Focus', hint: 'Compact panels and a bigger canvas',
-    layout: { leftWidth: 280, rightWidth: 264, mirrored: false, pagesPos: 'bottom', pagesSize: 48, timelineHeight: 220, railLabels: false, compact: true },
+    layout: { leftWidth: 280, rightWidth: 264, mirrored: false, pagesPos: 'bottom', pagesSize: 48, timelineHeight: 220, railLabels: false, compact: true, floatingToolbar: false, autoHideInspector: false },
   },
   {
     id: 'mirrored', label: 'Mirrored', hint: 'Properties left, tools right',
-    layout: { leftWidth: 336, rightWidth: 308, mirrored: true, pagesPos: 'bottom', pagesSize: 70, timelineHeight: 270, railLabels: true, compact: false },
+    layout: { leftWidth: 336, rightWidth: 308, mirrored: true, pagesPos: 'bottom', pagesSize: 70, timelineHeight: 270, railLabels: true, compact: false, floatingToolbar: false, autoHideInspector: false },
   },
 ];
 

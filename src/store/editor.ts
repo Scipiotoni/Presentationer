@@ -49,10 +49,16 @@ export interface EditorState {
   heldStop: string | null;
   /** The canvas runs the design live so buttons and interactions can be tried. */
   testMode: boolean;
+  /** Properties panel visibility when the workspace opens it on demand (Canva-style). */
+  inspectorOpen: boolean;
   autoKey: boolean;
   selectedAnimId: string | null;
   selectedKf: { elId: string; prop: AnimProp; id: string } | null;
   previewAnim: Animation | null;
+  /** Several animations previewed together on the canvas (an item's or a hover over many items). */
+  previewList: Animation[] | null;
+  /** Keep replaying the preview (while hovering an effect). */
+  previewLoop: boolean;
   previewStart: number;
   leftTab: LeftTab | null;
   rightTab: 'design' | 'animate' | 'interact' | 'page';
@@ -194,10 +200,13 @@ export const useEditor = create<EditorStore>()((set, get) => ({
   animPreview: true,
   heldStop: null,
   testMode: false,
+  inspectorOpen: false,
   autoKey: false,
   selectedAnimId: null,
   selectedKf: null,
   previewAnim: null,
+  previewList: null,
+  previewLoop: false,
   previewStart: 0,
   leftTab: 'templates',
   rightTab: 'design',

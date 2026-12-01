@@ -9,6 +9,7 @@ import { uploadsRouter, proxyRouter } from './uploads.js';
 import { assetsRouter } from './assets.js';
 import { aiRouter } from './ai.js';
 import { layoutsRouter } from './layouts.js';
+import { modelsRouter } from './models.js';
 import * as persist from './persist.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -39,6 +40,7 @@ api.use('/uploads', uploadsRouter);
 api.use('/proxy', proxyRouter);
 api.use('/ai', aiRouter);
 api.use('/layouts', layoutsRouter);
+api.use('/models', modelsRouter);
 api.use('/', assetsRouter);
 api.get('/health', (_req, res) => res.json({ ok: true }));
 api.use((_req, res) => res.status(404).json({ error: 'Not found' }));

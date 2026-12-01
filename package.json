@@ -35,7 +35,8 @@
     "@iconify-json/streamline-plump-color": "^1.2.2",
     "@iconify-json/streamline-ultimate-color": "^1.2.2",
     "@iconify-json/tabler": "^1.2.48",
-    "express": "^5.1.0"
+    "express": "^5.1.0",
+    "onnxruntime-web": "^1.27.0"
   },
   "devDependencies": {
     "@types/qrcode": "^1.5.5",

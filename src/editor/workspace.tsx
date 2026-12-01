@@ -48,7 +48,7 @@ function Diagram({ l }: { l: WorkspaceLayout }) {
   const H = 72;
   const rail = l.railLabels ? 8 : 5;
   const left = (l.leftWidth / 1400) * W;
-  const right = (l.rightWidth / 1400) * W;
+  const right = l.autoHideInspector ? 0 : (l.rightWidth / 1400) * W;
   const side = l.pagesPos === 'side' ? (l.pagesSize + 30) / 1400 * W : 0;
   const bottom = l.pagesPos === 'bottom' ? Math.max(6, (l.pagesSize + 40) / 900 * H) : 0;
   const top = l.compact ? 5 : 7;
@@ -71,6 +71,10 @@ function Diagram({ l }: { l: WorkspaceLayout }) {
         ? <g key={i}><rect x={p.x} y={top} width={p.w} height={areaH} fill="var(--canvas-bg)" /><rect x={p.x + p.w * 0.15} y={top + areaH * 0.2} width={p.w * 0.7} height={areaH * 0.6} rx={1.5} fill="#fff" stroke="var(--border-strong)" strokeWidth={0.6} /></g>
         : <rect key={i} x={p.x + 0.5} y={top + 0.5} width={Math.max(0, p.w - 1)} height={areaH - 1} rx={1.5} fill={p.c} opacity={p.c === 'var(--text)' ? 0.55 : 0.32} />)}
       {bottom > 0 && <rect x={0} y={H - bottom} width={W} height={bottom} fill="var(--text-3)" opacity={0.28} />}
+      {l.floatingToolbar && (() => {
+        const c = parts.find((p) => p.c === 'canvas');
+        return c ? <rect x={c.x + c.w * 0.18} y={top + 2.5} width={c.w * 0.64} height={5} rx={2.5} fill="var(--accent)" opacity={0.75} /> : null;
+      })()}
     </svg>
   );
 }
@@ -132,6 +136,10 @@ export function WorkspaceMenu() {
               <Toggle on={layout.railLabels} onChange={(v) => update({ railLabels: v })} title="Show names under the tool icons" />
               <span>Compact</span>
               <Toggle on={layout.compact} onChange={(v) => update({ compact: v })} title="Tighter spacing, more room for the canvas" />
+              <span>Floating toolbar</span>
+              <Toggle on={layout.floatingToolbar} onChange={(v) => update({ floatingToolbar: v })} title="Canva-style toolbar above the canvas with the settings of what's selected" />
+              <span>Properties panel</span>
+              <Seg value={layout.autoHideInspector ? 'auto' : 'always'} onChange={(v) => update({ autoHideInspector: v === 'auto' })} options={[{ value: 'always', label: 'Always shown' }, { value: 'auto', label: 'When needed' }]} />
             </div>
           </div>
         </Popover>

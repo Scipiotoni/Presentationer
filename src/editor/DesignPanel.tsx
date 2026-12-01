@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { useInspector, sectKey } from './inspectorCtx';
 import {
   AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignStartHorizontal,
   AlignStartVertical, AlignLeft, AlignCenter, AlignRight, AlignJustify, Bold, Italic, Underline, Strikethrough,
   List, ListOrdered, ArrowUpToLine, ArrowDownToLine, FoldVertical, FlipHorizontal, FlipVertical, Lock, Unlock,
   ChevronsUp, ChevronsDown, ArrowUp, ArrowDown, Crop, Plus, Minus, Trash2, Group, Ungroup, Type, CaseSensitive,
-  AlignHorizontalSpaceAround, AlignVerticalSpaceAround, Eye, EyeOff, Link2, ArrowLeftRight,
+  AlignHorizontalSpaceAround, AlignVerticalSpaceAround, Eye, EyeOff, Link2, ArrowLeftRight, ChevronDown,
 } from 'lucide-react';
 import { useEditor } from '../store/editor';
 import type { DesignElement, TextStyle, ShapeKind, MaskKind, LineCap, ChartElement, Filters, PlaceholderRole } from '../lib/types';
@@ -16,7 +17,8 @@ import { DEFAULT_TEXT_STYLE, ELEMENT_LABELS } from '../lib/defaults';
 import { applyKeyframes } from '../lib/animation/engine';
 import { execOnSelection } from './TextEditor';
 import { pieColors, LINE_CAPS, CapPreview } from '../render/content';
-import { AITextTools, UpscaleTools } from './ai';
+import { AITextTools } from './ai';
+import { ImageAISection } from './imageAI';
 import { layoutRoleLabel } from '../lib/layouts';
 
 const BLEND_MODES = ['normal', 'multiply', 'screen', 'overlay', 'darken', 'lighten', 'color-dodge', 'color-burn', 'hard-light', 'soft-light', 'difference', 'exclusion', 'hue', 'saturation', 'color', 'luminosity'];
@@ -36,11 +38,55 @@ const IMAGE_FILTERS: { label: string; f: Partial<Filters> }[] = [
   { label: 'Invert', f: { invert: 100 } },
 ];
 
-export function Sect({ title, children, action }: { title: React.ReactNode; children: React.ReactNode; action?: React.ReactNode }) {
+/** Words a section can be found by: its visible text, button tooltips and placeholders (not dropdown options). */
+function searchableText(root: HTMLElement) {
+  const parts: string[] = [];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (n.nodeType === Node.TEXT_NODE) {
+      if (!n.parentElement?.closest('option, select')) parts.push(n.textContent ?? '');
+    } else {
+      const el = n as HTMLElement;
+      if (el.title) parts.push(el.title);
+      const ph = el.getAttribute('placeholder');
+      if (ph) parts.push(ph);
+    }
+  }
+  return parts.join(' ').toLowerCase();
+}
+
+/** A titled block in the side panels. Collapsible (remembered) and searchable inside the properties panel. */
+export function Sect({ title, children, action, k, defaultCollapsed, keywords }: {
+  title: React.ReactNode; children: React.ReactNode; action?: React.ReactNode;
+  /** Key for remembering the collapsed state when the title isn't plain text. */
+  k?: string;
+  defaultCollapsed?: boolean;
+  /** Extra words this section should be found by. */
+  keywords?: string;
+}) {
+  const ctx = useInspector();
+  const key = sectKey(title, k);
+  const ref = useRef<HTMLDivElement>(null);
+  const q = ctx?.query.trim().toLowerCase() ?? '';
+  const [match, setMatch] = useState(true);
+  useLayoutEffect(() => {
+    if (!q) { setMatch(true); return; }
+    const text = (ref.current ? searchableText(ref.current) : '') + ' ' + (keywords ?? '').toLowerCase();
+    setMatch(q.split(/\s+/).every((w) => text.includes(w)));
+  });
+  const collapsible = !!ctx && !!key;
+  const collapsed = collapsible && !q && ctx!.isCollapsed(key!, defaultCollapsed);
   return (
-    <div className="sect">
-      <div className="sect-head"><span>{title}</span>{action}</div>
-      {children}
+    <div ref={ref} className={`sect ${collapsed ? 'collapsed' : ''}`} data-sect={key ?? undefined} style={match ? undefined : { display: 'none' }}>
+      <div className="sect-head">
+        {collapsible ? (
+          <button className="sect-toggle" onClick={() => ctx!.setCollapsed(key!, !collapsed)} aria-expanded={!collapsed} title={collapsed ? 'Show' : 'Hide'}>
+            <ChevronDown size={14} className="chev" /><span>{title}</span>
+          </button>
+        ) : <span>{title}</span>}
+        {action}
+      </div>
+      {!collapsed && children}
     </div>
   );
 }
@@ -69,7 +115,9 @@ export function DesignPanel() {
   return (
     <div>
       <Sect
+        k="element"
         title={multi ? `${els.length} elements` : ELEMENT_LABELS[first.type]}
+        keywords="align arrange layer order front back forward backward distribute lock hide delete group"
         action={
           <div className="row" style={{ gap: 0 }}>
             <button className="ibtn sm" title={first.locked ? 'Unlock' : 'Lock'} onClick={() => upd((e) => { e.locked = !first.locked; })}>{first.locked ? <Lock size={14} /> : <Unlock size={14} />}</button>
@@ -80,17 +128,6 @@ export function DesignPanel() {
           </div>
         }
       >
-        {!multi && (
-          <>
-            <input className="input" placeholder="Layer name (used for Morph matching)" value={first.name ?? ''} onChange={(e) => upd((x) => { x.name = e.target.value || undefined; }, 'name')} onKeyDown={(e) => e.stopPropagation()} style={{ marginBottom: 6 }} />
-            <Field label="Layout slot">
-              <select className="select" value={first.placeholder ?? ''} onChange={(e) => upd((x) => { x.placeholder = (e.target.value || undefined) as PlaceholderRole | undefined; x.layoutDeco = undefined; })}>
-                <option value="">None</option>
-                {(['title', 'subtitle', 'body', 'image', 'caption', 'number'] as PlaceholderRole[]).map((r) => <option key={r} value={r}>{layoutRoleLabel(r)}</option>)}
-              </select>
-            </Field>
-          </>
-        )}
         <div className="row" style={{ gap: 2, marginBottom: 8 }}>
           <button className="ibtn" title="Align left" onClick={() => st.align('left')}><AlignStartVertical size={16} /></button>
           <button className="ibtn" title="Align centre" onClick={() => st.align('centerH')}><AlignCenterVertical size={16} /></button>
@@ -105,7 +142,16 @@ export function DesignPanel() {
             </>
           )}
         </div>
-        {!multi && (
+        <div className="row" style={{ gap: 2 }}>
+          <span className="small muted" style={{ width: 56 }}>Layer</span>
+          <button className="ibtn sm" title="Bring to front" onClick={() => st.reorder('front')}><ChevronsUp size={15} /></button>
+          <button className="ibtn sm" title="Bring forward" onClick={() => st.reorder('forward')}><ArrowUp size={15} /></button>
+          <button className="ibtn sm" title="Send backward" onClick={() => st.reorder('backward')}><ArrowDown size={15} /></button>
+          <button className="ibtn sm" title="Send to back" onClick={() => st.reorder('back')}><ChevronsDown size={15} /></button>
+        </div>
+      </Sect>
+      {!multi && (
+        <Sect title="Position & size" keywords="x y width height rotation rotate flip mirror">
           <>
             <div className="grid2" style={{ marginBottom: 6 }}>
               <NumberField label="X" value={first.x} onChange={(x) => st.setGeometry(first.id, { x }, 'x')} {...g} />
@@ -119,15 +165,8 @@ export function DesignPanel() {
               </div>
             </div>
           </>
-        )}
-        <div className="row" style={{ gap: 2 }}>
-          <span className="small muted" style={{ width: 56 }}>Layer</span>
-          <button className="ibtn sm" title="Bring to front" onClick={() => st.reorder('front')}><ChevronsUp size={15} /></button>
-          <button className="ibtn sm" title="Bring forward" onClick={() => st.reorder('forward')}><ArrowUp size={15} /></button>
-          <button className="ibtn sm" title="Send backward" onClick={() => st.reorder('backward')}><ArrowDown size={15} /></button>
-          <button className="ibtn sm" title="Send to back" onClick={() => st.reorder('back')}><ChevronsDown size={15} /></button>
-        </div>
-      </Sect>
+        </Sect>
+      )}
 
       {sameType && (first.type === 'text' ? <TextSection els={els} /> : null)}
       {!multi && first.type === 'shape' && <ShapeSection el={first} />}
@@ -165,6 +204,17 @@ export function DesignPanel() {
       )}
       <EffectsSection els={els} first={first} />
       {!multi && <TimingSection el={first} />}
+      {!multi && (
+        <Sect title="Name & layout slot" defaultCollapsed keywords="morph matching placeholder">
+          <input className="input" placeholder="Layer name (used for Morph matching)" value={first.name ?? ''} onChange={(e) => upd((x) => { x.name = e.target.value || undefined; }, 'name')} onKeyDown={(e) => e.stopPropagation()} style={{ marginBottom: 6 }} />
+          <Field label="Layout slot">
+            <select className="select" value={first.placeholder ?? ''} onChange={(e) => upd((x) => { x.placeholder = (e.target.value || undefined) as PlaceholderRole | undefined; x.layoutDeco = undefined; })}>
+              <option value="">None</option>
+              {(['title', 'subtitle', 'body', 'image', 'caption', 'number'] as PlaceholderRole[]).map((r) => <option key={r} value={r}>{layoutRoleLabel(r)}</option>)}
+            </select>
+          </Field>
+        </Sect>
+      )}
     </div>
   );
 }
@@ -194,7 +244,7 @@ function TextSection({ els }: { els: DesignElement[] }) {
   };
   const [fx, setFx] = useState<HTMLElement | null>(null);
   return (
-    <Sect title="Text">
+    <Sect title="Text" keywords="font size weight colour color bold italic underline align list spacing letter line">
       <div style={{ marginBottom: 6 }}><FontPicker value={style.fontFamily} onChange={(fontFamily) => { if (!inline('fontName', fontFamily)) setStyle({ fontFamily }); }} /></div>
       <div className="grid2" style={{ marginBottom: 6 }}>
         <NumberField label="Size" value={style.fontSize} min={1} precision={1} onChange={(fontSize) => setStyle({ fontSize }, 'fs')} {...g} />
@@ -228,11 +278,8 @@ function TextSection({ els }: { els: DesignElement[] }) {
         <div className="spacer" />
         <button className="btn sm" onClick={(e) => setFx(e.currentTarget)}>Effects…</button>
       </div>
+      <SpacingControls style={style} setStyle={setStyle} g={g} />
       <AITextTools els={els} />
-      <div className="grid2" style={{ marginTop: 6 }}>
-        <NumberField label="Line" value={style.lineHeight} step={0.05} precision={2} min={0.5} max={4} onChange={(lineHeight) => setStyle({ lineHeight }, 'lh')} {...g} />
-        <NumberField label="Spacing" value={style.letterSpacing} min={-50} max={200} onChange={(letterSpacing) => setStyle({ letterSpacing }, 'ls')} {...g} />
-      </div>
       {fx && (
         <Popover anchor={fx} onClose={() => setFx(null)} placement="left" width={290}>
           <div className="label">Text effects</div>
@@ -285,6 +332,33 @@ function TextSection({ els }: { els: DesignElement[] }) {
         </Popover>
       )}
     </Sect>
+  );
+}
+
+/** Letter and line spacing sliders with quick presets (inspector and floating toolbar). */
+export function SpacingControls({ style, setStyle, g }: { style: TextStyle; setStyle: (patch: Partial<TextStyle>, merge?: string) => void; g: ReturnType<typeof useGesture> }) {
+  const near = (a: number, b: number) => Math.abs(a - b) < 0.001;
+  return (
+    <div className="spacing-box">
+      <div className="spacing-row">
+        <span title="Space between letters (in % of the font size)">Letter spacing</span>
+        <div className="seg mini">
+          {[['Tight', -4], ['Normal', 0], ['Wide', 12]].map(([l, v]) => (
+            <button key={l} className={near(style.letterSpacing, v as number) ? 'on' : ''} onClick={() => setStyle({ letterSpacing: v as number })}>{l}</button>
+          ))}
+        </div>
+      </div>
+      <RangeField value={style.letterSpacing} min={-20} max={100} step={1} onChange={(letterSpacing) => setStyle({ letterSpacing }, 'ls')} {...g} />
+      <div className="spacing-row">
+        <span title="Height of each line, as a multiple of the font size">Line spacing</span>
+        <div className="seg mini">
+          {[['Tight', 1], ['Normal', 1.3], ['Loose', 1.7]].map(([l, v]) => (
+            <button key={l} className={near(style.lineHeight, v as number) ? 'on' : ''} onClick={() => setStyle({ lineHeight: v as number })}>{l}</button>
+          ))}
+        </div>
+      </div>
+      <RangeField value={style.lineHeight} min={0.6} max={3} step={0.05} precision={2} unit="×" onChange={(lineHeight) => setStyle({ lineHeight }, 'lh')} {...g} />
+    </div>
   );
 }
 
@@ -381,7 +455,7 @@ function MediaSection({ el }: { el: Extract<DesignElement, { type: 'image' | 'vi
           </Field>
         )}
         {el.type === 'image' && el.credit && <div className="small muted" style={{ marginTop: 4 }}>Credit: {el.credit}</div>}
-        {el.type === 'image' && <UpscaleTools el={el} />}
+        {el.type === 'image' && <ImageAISection el={el} />}
       </Sect>
       {el.type === 'video' && (
         <Sect title="Playback">
@@ -426,7 +500,7 @@ const CAP_PRESETS: { label: string; start: LineCap; end: LineCap }[] = [
 ];
 
 /** Button showing a line end; opens a grid of every end style plus a size slider. */
-function CapPicker({ value, size, flip, onChange, onSize, g }: {
+export function CapPicker({ value, size, flip, onChange, onSize, g }: {
   value: LineCap; size: number; flip?: boolean; onChange: (c: LineCap) => void; onSize: (v: number) => void; g: ReturnType<typeof useGesture>;
 }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);

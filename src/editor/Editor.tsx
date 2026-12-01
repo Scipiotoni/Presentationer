@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import {
   Undo2, Redo2, Play, Share2, Download, Cloud, CloudOff, Loader2, Check, Menu as MenuIcon, Plus, Copy, Trash2, EyeOff, Eye,
   Clock, StickyNote, MessageSquare, History, FileJson, Upload as UploadIcon, Keyboard, Moon, Sun, FilePlus, Sparkles, Home,
-  ChevronDown, MonitorPlay, Film,
+  ChevronDown, MonitorPlay, Film, PanelRightOpen,
 } from 'lucide-react';
 import { useEditor } from '../store/editor';
 import { useApp } from '../store/app';
@@ -21,6 +21,7 @@ import { MenuButton, Avatar, Popover, Menu, toast } from '../ui/ui';
 import { useLayout } from '../store/layout';
 import { Resizer, RowResizer, WorkspaceMenu } from './workspace';
 import { TestStage } from './TestStage';
+import { ContextToolbar } from './ContextToolbar';
 import { Designs } from '../api';
 import { normalizeDesign, newDesign } from '../lib/defaults';
 import { formatTime } from '../lib/util';
@@ -242,7 +243,10 @@ export function Editor() {
   const leftOpen = useEditor((s) => !!s.leftTab && !s.readOnly);
   const readOnly = useEditor((s) => s.readOnly);
   const testMode = useEditor((s) => s.testMode);
+  const inspectorOpen = useEditor((s) => s.inspectorOpen);
   const m = layout.mirrored;
+  // Canva-style: the properties panel only shows when a toolbar button opens it.
+  const showProps = !layout.autoHideInspector || inspectorOpen || commentsOpen;
 
   const tools = (
     <>
@@ -253,7 +257,7 @@ export function Editor() {
       {m && <Rail />}
     </>
   );
-  const props = (
+  const props = !showProps ? null : (
     <>
       {!readOnly && m && (commentsOpen ? <CommentsPanel onClose={() => useEditor.setState({ commentsOpen: false })} /> : <Inspector />)}
       {!readOnly && <Resizer prop="rightWidth" dir={m ? 1 : -1} edge={m ? 'right' : 'left'} title="Drag to resize the properties panel" />}
@@ -261,7 +265,15 @@ export function Editor() {
       {readOnly && commentsOpen && <CommentsPanel onClose={() => useEditor.setState({ commentsOpen: false })} />}
     </>
   );
-  const canvas = testMode ? <TestStage /> : <Stage />;
+  const canvas = (
+    <div className="canvas-col">
+      {layout.floatingToolbar && !testMode && !readOnly && <ContextToolbar />}
+      {testMode ? <TestStage /> : <Stage />}
+      {layout.autoHideInspector && !showProps && !readOnly && (
+        <button className="open-props" title="Show all settings" onClick={() => useEditor.setState({ inspectorOpen: true })}><PanelRightOpen size={16} /></button>
+      )}
+    </div>
+  );
   const side = layout.pagesPos === 'side' ? <PagesSide /> : null;
 
   return (

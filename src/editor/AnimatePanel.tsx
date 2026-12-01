@@ -3,11 +3,11 @@ import {
   Play, Trash2, GripVertical, MousePointerClick, Link2, Clock, Wand2, Repeat, Diamond, Plus, PenTool, Zap, X, Eye, EyeOff,
 } from 'lucide-react';
 import { useEditor } from '../store/editor';
-import type { Animation, AnimKind, AnimProp, Direction, DesignElement } from '../lib/types';
+import type { Animation, AnimKind, AnimProp, Direction, DesignElement, Page } from '../lib/types';
 import {
   ALL_PRESETS, EFFECTS, KIND_COLORS, PAGE_STYLES, effectLabel, makePathPreset, IDENTITY, type PresetItem, type AnimState,
 } from '../lib/animation/presets';
-import { animCss } from '../render/PageView';
+import { animCss, PageView } from '../render/PageView';
 import { EASING_GROUPS, getEasing } from '../lib/easing';
 import { KEYFRAME_PROPS, buildSchedule, findElement, applyKeyframes, propValue, effectState } from '../lib/animation/engine';
 import { newAnimation, elementLabel } from '../lib/defaults';
@@ -88,22 +88,72 @@ function AnimDemo({ p, active }: { p: PresetItem; active: boolean }) {
   return <i ref={ref} />;
 }
 
-function PresetTile({ p, kind, onEnter, onLeave, onClick }: { p: PresetItem; kind: AnimKind; onEnter: () => void; onLeave: () => void; onClick: () => void }) {
+/** The animation a preset would add to an element. */
+function presetAnim(elId: string, p: PresetItem, motionSize: number) {
+  const a = newAnimation(elId, { kind: p.kind, effect: p.effect, easing: p.easing, duration: p.duration, direction: p.direction, amount: p.amount, textMode: p.textMode, stagger: p.stagger, repeat: p.repeat === 0 ? 0 : 1, yoyo: p.yoyo });
+  if (p.kind === 'motion') a.path = makePathPreset(p.pathPreset ?? 'line', p.direction ?? 'right', motionSize);
+  return a;
+}
+
+/** The selected item itself, playing a preset in miniature. */
+function ItemDemo({ el, p, active }: { el: DesignElement; p: PresetItem; active: boolean }) {
+  const design = useEditor((s) => s.design);
+  const m = Math.max(8, Math.max(el.width, el.height) * 0.12);
+  const W = el.width + m * 2;
+  const H = el.height + m * 2;
+  const scale = Math.min(58 / W, 34 / H);
+  const mini = useMemo(() => {
+    const a = presetAnim(el.id, p, Math.min(W, H) * 0.35);
+    const page: Page = {
+      id: 'demo', background: { type: 'none' }, elements: [{ ...el, x: m, y: m, hidden: false, timing: null } as DesignElement],
+      animations: [{ ...a, start: 'afterPrevious', delay: 0 }], duration: 5000, transition: { type: 'none', duration: 0, easing: 'linear', direction: 'left' }, notes: '',
+    };
+    const sched = buildSchedule(page);
+    return { design: { ...design, width: W, height: H }, page, end: Math.max(300, sched.end) };
+  }, [el, p, design, W, H, m]);
+  const [t, setT] = useState(0);
+  useEffect(() => {
+    if (!active) { setT(mini.end * 0.5); return; }
+    let raf = 0;
+    const t0 = performance.now();
+    const tick = (now: number) => { setT((now - t0) % (mini.end + 500)); raf = requestAnimationFrame(tick); };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [active, mini.end]);
+  return (
+    <span style={{ width: W * scale, height: H * scale, position: 'relative', overflow: 'hidden', display: 'block' }}>
+      <span style={{ position: 'absolute', left: 0, top: 0, width: W, height: H, transform: `scale(${scale})`, transformOrigin: '0 0' }}>
+        <PageView design={mini.design} page={mini.page} time={t} animate transparent />
+      </span>
+    </span>
+  );
+}
+
+function PresetTile({ p, kind, el, onEnter, onLeave, onClick }: { p: PresetItem; kind: AnimKind; el: DesignElement | null; onEnter: () => void; onLeave: () => void; onClick: () => void }) {
   const [hover, setHover] = useState(false);
   return (
     <button className="anim-tile" onMouseEnter={() => { setHover(true); onEnter(); }} onMouseLeave={() => { setHover(false); onLeave(); }} onClick={onClick}>
-      <span className="demo" style={{ background: `${KIND_COLORS[kind]}1f` }}><AnimDemo p={p} active={hover} /></span>
+      <span className={`demo ${el ? 'item' : ''}`} style={{ background: `${KIND_COLORS[kind]}1f` }}>{el ? <ItemDemo el={el} p={p} active={hover} /> : <AnimDemo p={p} active={hover} />}</span>
       {p.label}
     </button>
   );
 }
 
-function previewPreset(elId: string, p: PresetItem) {
+/** Loops a preset on every selected item on the canvas while hovering its tile. */
+function previewPreset(els: DesignElement[], p: PresetItem) {
   const st = useEditor.getState();
-  const a = newAnimation(elId, { kind: p.kind, effect: p.effect, easing: p.easing, duration: p.duration, direction: p.direction, amount: p.amount, textMode: p.textMode, stagger: p.stagger, repeat: p.repeat === 0 ? 2 : 1, yoyo: p.yoyo });
-  if (p.kind === 'motion') a.path = makePathPreset(p.pathPreset ?? 'line', p.direction ?? 'right', Math.min(st.design.width, st.design.height) * 0.3);
-  st.set({ previewAnim: a, previewStart: performance.now() });
+  const size = Math.min(st.design.width, st.design.height) * 0.3;
+  const list = els.map((e, i) => ({ ...presetAnim(e.id, p, size), start: (i === 0 ? 'afterPrevious' : 'withPrevious') as Animation['start'] }));
+  st.set({ previewList: list, previewAnim: null, previewLoop: true, previewStart: performance.now() });
 }
+
+/** Plays animations once on the canvas (one item's, or the whole page's). */
+export function previewAnimations(list: Animation[]) {
+  const anims = list.filter((a) => !a.disabled).map((a) => (a.start === 'onTrigger' ? { ...a, start: 'afterPrevious' as const } : a));
+  if (!anims.length) return;
+  useEditor.getState().set({ previewList: anims, previewAnim: null, previewLoop: false, previewStart: performance.now(), playing: false });
+}
+const stopPreview = () => useEditor.getState().set({ previewList: null, previewAnim: null, previewLoop: false });
 
 export function AnimatePanel() {
   const selection = useEditor((s) => s.selection);
@@ -117,6 +167,9 @@ export function AnimatePanel() {
   const selAnim = page.animations.find((a) => a.id === selectedAnimId) ?? null;
   const elAnims = page.animations.filter((a) => selection.includes(a.elementId));
   const textLike = els.some((e) => e.type === 'text' || (e.type === 'shape' && e.text));
+  const [showItem, setShowItem] = useState(() => { try { return localStorage.getItem('vela-anim-item-tiles') !== '0'; } catch { return true; } });
+  // Stop any canvas preview when leaving the panel.
+  useEffect(() => stopPreview, []);
 
   return (
     <div>
@@ -129,10 +182,11 @@ export function AnimatePanel() {
                 key={p.id}
                 p={p}
                 kind={kind}
-                onEnter={() => els[0] && previewPreset(els[0].id, p)}
-                onLeave={() => st.set({ previewAnim: null })}
+                el={els.length === 1 && showItem ? els[0] : null}
+                onEnter={() => els.length && previewPreset(els, p)}
+                onLeave={stopPreview}
                 onClick={() => {
-                  st.set({ previewAnim: null });
+                  stopPreview();
                   let last = '';
                   for (const e of els) last = st.addAnimation(e.id, p);
                   if (p.pathPreset === 'custom') st.set({ tool: 'motionPath', selectedAnimId: last });
@@ -140,10 +194,20 @@ export function AnimatePanel() {
               />
             ))}
           </div>
-          <div className="small muted" style={{ marginTop: 8 }}>Hover to preview on the canvas · click to add. Combine as many as you like.</div>
+          <div className="small muted" style={{ marginTop: 8 }}>
+            Hover an effect to see it on {els.length > 1 ? 'the selected items' : 'your item'} on the canvas · click to add. Combine as many as you like.
+          </div>
+          {els.length === 1 && (
+            <label className="row small muted" style={{ marginTop: 6 }}>
+              <Toggle on={showItem} onChange={(v) => { setShowItem(v); try { localStorage.setItem('vela-anim-item-tiles', v ? '1' : '0'); } catch { /* blocked */ } }} /> Show my item in the effect tiles
+            </label>
+          )}
           {elAnims.length > 0 && (
             <>
-              <div className="label" style={{ marginTop: 12 }}>On this element</div>
+              <div className="row" style={{ marginTop: 12, justifyContent: 'space-between' }}>
+                <div className="label" style={{ margin: 0 }}>On this element</div>
+                <button className="btn sm" title="Play this item's animations on the canvas" onClick={() => previewAnimations(elAnims)}><Play size={12} /> Preview</button>
+              </div>
               {elAnims.map((a) => <AnimRow key={a.id} a={a} index={page.animations.indexOf(a)} />)}
             </>
           )}
@@ -204,6 +268,7 @@ function AnimRow({ a, index, draggable, onDragStart, onDropAt }: { a: Animation;
       </span>
       {a.start === 'onClick' ? <MousePointerClick size={13} className="muted" /> : a.start === 'withPrevious' ? <Link2 size={13} className="muted" /> : a.start === 'onTrigger' ? <Zap size={13} className="muted" /> : <Clock size={13} className="muted" />}
       {a.repeat === 0 && <Repeat size={13} className="muted" />}
+      <button className="ibtn sm" title="Preview this animation" onClick={(e) => { e.stopPropagation(); previewAnimations([{ ...a, start: 'afterPrevious', delay: 0, disabled: false }]); }}><Play size={12} /></button>
       <button className="ibtn sm" title={a.disabled ? 'Turn this animation on' : 'Turn this animation off (kept, but not played or exported)'} onClick={(e) => { e.stopPropagation(); st.updateAnimation(a.id, { disabled: !a.disabled }); }}>
         {a.disabled ? <EyeOff size={13} /> : <Eye size={13} />}
       </button>
@@ -225,7 +290,12 @@ function AnimationOrder() {
     );
   }
   return (
-    <Sect title={`Animation order (${page.animations.length})`} action={<span className="small muted">{sched.stepCount} click{sched.stepCount === 1 ? '' : 's'} · {formatTime(sched.end)}</span>}>
+    <Sect title={`Animation order (${page.animations.length})`} action={
+      <span className="row" style={{ gap: 6 }}>
+        <span className="small muted">{sched.stepCount} click{sched.stepCount === 1 ? '' : 's'} · {formatTime(sched.end)}</span>
+        <button className="ibtn sm" title="Preview every animation on this page" onClick={() => previewAnimations(page.animations)}><Play size={13} /></button>
+      </span>
+    }>
       {page.animations.map((a, i) => (
         <AnimRow key={a.id} a={a} index={i} draggable onDragStart={() => setDrag(a.id)} onDropAt={(to) => { if (drag) st.moveAnimation(drag, to); setDrag(null); }} />
       ))}
@@ -254,11 +324,20 @@ function AnimEditor({ a }: { a: Animation }) {
   const textLike = el && (el.type === 'text' || (el.type === 'shape' && el.text));
   const effects = ALL_PRESETS[a.kind];
   const uniqueEffects = [...new Map(effects.map((p) => [p.effect, p])).values()];
-  const play = () => {
-    st.set({ previewAnim: { ...a, start: 'afterPrevious', delay: 0, repeat: a.repeat === 0 ? 2 : a.repeat }, previewStart: performance.now() });
-  };
-  const allPages = useEditor((s) => s.design.pages);
-  void allPages;
+  const play = () => previewAnimations([{ ...a, start: 'afterPrevious', delay: 0, repeat: a.repeat === 0 ? 2 : a.repeat, disabled: false }]);
+  // Live preview: replay on the canvas whenever a setting changes.
+  const [live, setLive] = useState(() => { try { return localStorage.getItem('vela-anim-live') !== '0'; } catch { return true; } });
+  const sig = JSON.stringify({ ...a, id: undefined, disabled: undefined });
+  const seen = useRef({ id: a.id, sig });
+  useEffect(() => {
+    // Only real edits replay it, not selecting another animation.
+    if (seen.current.id !== a.id) { seen.current = { id: a.id, sig }; return; }
+    if (!live || sig === seen.current.sig) return;
+    seen.current.sig = sig;
+    const t = setTimeout(play, 280);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sig, live, a.id]);
   return (
     <Sect
       title={<span className="row"><span className="dot" style={{ width: 9, height: 9, borderRadius: 9, background: KIND_COLORS[a.kind], display: 'inline-block' }} />{effectLabel(a)}</span>}
@@ -271,6 +350,9 @@ function AnimEditor({ a }: { a: Animation }) {
         </div>
       }
     >
+      <label className="row small muted" style={{ marginBottom: 8 }} title="Replay the animation on the canvas each time you change a setting">
+        <Toggle on={live} onChange={(v) => { setLive(v); try { localStorage.setItem('vela-anim-live', v ? '1' : '0'); } catch { /* blocked */ } }} /> Live preview on the canvas
+      </label>
       {a.disabled && <div className="small muted" style={{ marginBottom: 8 }}>This animation is turned off. It keeps its settings but won't play when presenting or in exports.</div>}
       <Field label="Effect">
         <select className="select" value={a.effect} onChange={(e) => {

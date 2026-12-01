@@ -82,6 +82,7 @@ The database is snapshotted a few seconds after each change and on shutdown, and
 ### Design editor
 - Any canvas size, with presets for slides, social posts, stories, reels, YouTube thumbnails, posters, A4/Letter, business cards, logos and banners. You can resize a design later and its content scales with it.
 - Element types: text (rich text, lists, gradient and outlined text, shadows, highlight, curved text), more than 50 shapes (with text inside, gradient or image fills, borders, rounded corners and adjustable star points), images and videos (crop, 14 shape masks, filters, borders), lines and arrows (20 end styles including open and filled arrowheads, sharp arrows, half arrows, tails, circles, squares, diamonds, bars, crosses and a dotted end; each end can be a different style and size, with one-click presets and a swap button; curves and dashes), freehand drawing (pen, marker, highlighter), charts (column, bar, stacked, line, area, pie, donut, radar, progress ring, with a data editor and "grow in" animation), tables, QR codes and groups.
+- **Text spacing**: letter spacing and line spacing sliders with Tight / Normal / Wide (or Loose) presets, in the properties panel and the floating toolbar.
 - Precise controls:
   - numeric X/Y/W/H/rotation fields that you can drag to scrub and that accept maths such as `100*2`;
   - smart guides and snapping, plus an optional grid;
@@ -92,11 +93,12 @@ The database is snapshotted a few seconds after each change and on shutdown, and
 - Colour tools: HSV picker with alpha, eyedropper, document colours, recent colours, palettes, and gradient editing (linear, radial and conic) with draggable stops.
 
 ### Workspace layouts
-- The layout button in the top bar has presets: **Default**, **Canva-style** (wide asset panel, big page thumbnails), **PowerPoint-style** (slide list beside the canvas), **Focus** (compact, bigger canvas) and **Mirrored** (properties left, tools right).
+- The layout button in the top bar has presets: **Default**, **Canva-style** (a floating toolbar above the canvas with the most-used settings for whatever is selected, and a properties panel that opens only when you ask for it), **PowerPoint-style** (slide list beside the canvas), **Focus** (compact, bigger canvas) and **Mirrored** (properties left, tools right).
 - Every panel can be resized:
   - drag the edge of the tools panel, the properties panel, the page thumbnails or the timeline;
   - double-click an edge to reset it;
   - or use the sliders in the menu.
+- The **properties panel** can be searched ("Find a setting…"). Every section collapses, and the panel remembers which ones you closed. Chips at the top jump to each section.
 - Pages can sit below or beside the canvas, tool labels can be hidden, and a compact mode tightens spacing. Any change is saved automatically as your own **Custom** layout on that device.
 
 ### Animation (the focus)
@@ -112,6 +114,11 @@ The database is snapshotted a few seconds after each change and on shutdown, and
   - The *Effects* switch on the timeline (or the `A` key) shows or hides animation effects on the canvas while you edit. Play always shows them.
   - Each animation also has its own on/off toggle, and "All off / All on" applies to the whole page. Animations that are turned off keep their settings but aren't played or exported.
 - **Magic animate**: animate a whole page in one click using 12 styles.
+- **Previews on your own items**:
+  - The effect tiles show the selected item itself animating.
+  - Hovering a tile loops the effect on every selected item on the canvas.
+  - *Preview* plays an item's animations or the whole page.
+  - *Live preview* replays an animation whenever you change one of its settings.
 - **18 page transitions**, including Morph (smart-animates elements that match between pages), 3D cube and flip, iris, push, stack and glitch.
 
 ### Layouts
@@ -130,7 +137,15 @@ The database is snapshotted a few seconds after each change and on shutdown, and
   - Identical requests are cached for 24 hours.
   - A monthly budget (default $1) stops AI use when it's reached, and usage and estimated cost are shown in the settings.
   - Sonnet 5.5 and Opus 5.5 can be selected for higher quality.
-- **Image upscaling** (2× / 4×, up to 4096 px) runs on your device: free, no credits. Claude reads images but doesn't generate them, so upscaling is done locally.
+- **On-device AI image tools**: free, private, no credits. Claude reads images but can't edit them, so these use open-source models that run in your browser (WebGPU when available, otherwise WebAssembly via ONNX Runtime). Each model downloads once and is then cached.
+  - **Background remover**:
+    - *Fast*: Silueta, a compact U²-Net (44 MB).
+    - *Best quality*: BiRefNet, which handles hair and fine edges better (224 MB).
+    - The server streams these from the rembg GitHub releases and keeps a copy, since GitHub doesn't allow browsers to download them directly.
+  - **Upscaling**:
+    - *AI 2× / 4×*: Swin2SR models from Hugging Face. Images up to 1600 px go in, results are capped at 4096 px, and the work is done in tiles.
+    - *Fast 2× / 4×*: instant resampling plus sharpening. AI upscaling falls back to this if its model can't be downloaded.
+  - "Restore the original image" undoes any AI edit.
 
 ### Buttons and interactivity
 - **Buttons**: the Elements panel has 8 button styles (pill, rounded, outline, soft, gradient, square, glass and circle) and one-click buttons that already do something: next page, back, go to page, home, toggle animation, play animation, show / hide an item, continue, open a website, play / pause a video and replay page. Any element can also act as a button.

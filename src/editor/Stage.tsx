@@ -62,6 +62,8 @@ export function Stage() {
   const playing = useEditor((s) => s.playing);
   const timelineOpen = useEditor((s) => s.timelineOpen);
   const previewAnim = useEditor((s) => s.previewAnim);
+  const previewList = useEditor((s) => s.previewList);
+  const previewLoop = useEditor((s) => s.previewLoop);
   const previewStart = useEditor((s) => s.previewStart);
   const animPreview = useEditor((s) => s.animPreview);
   const timelineMode = useEditor((s) => s.timelineMode);
@@ -158,14 +160,14 @@ export function Stage() {
     return () => { window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); };
   }, []);
 
-  // Live clock for hover-previews of animations.
+  // Live clock for animation previews.
   useEffect(() => {
-    if (!previewAnim) return;
+    if (!previewAnim && !previewList) return;
     let raf = 0;
     const tick = () => { setNow(performance.now()); raf = requestAnimationFrame(tick); };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [previewAnim]);
+  }, [previewAnim, previewList]);
 
   // ─────────── coordinates ───────────
   const toPage = useCallback((clientX: number, clientY: number) => {
@@ -176,19 +178,27 @@ export function Stage() {
 
   // ─────────── animation state shown on canvas ───────────
   // Playback always animates; while editing, the timeline shows effects only if the preview toggle is on.
-  const animate = playing || !!previewAnim || (timelineOpen && animPreview);
+  const previewing = !!previewAnim || !!previewList;
+  const animate = playing || previewing || (timelineOpen && animPreview);
   const previewPage: Page = useMemo(() => {
+    if (previewList) return { ...page, animations: previewList };
     if (!previewAnim) return page;
     return { ...page, animations: [{ ...previewAnim, start: 'afterPrevious', delay: 0 }] };
-  }, [page, previewAnim]);
+  }, [page, previewAnim, previewList]);
   const schedule = useMemo(() => (animate ? buildSchedule(previewPage) : null), [animate, previewPage]);
-  const time = previewAnim ? Math.max(0, now - previewStart - 150) : playhead;
+  const previewEnd = previewing && schedule ? Math.max(400, schedule.end) : 0;
+  const elapsed = Math.max(0, now - previewStart - 150);
+  const time = previewing ? (previewLoop ? elapsed % (previewEnd + 700) : elapsed) : playhead;
+  // A one-off preview ends by itself.
+  useEffect(() => {
+    if (previewing && !previewLoop && elapsed > previewEnd + 900) useEditor.setState({ previewAnim: null, previewList: null });
+  }, [previewing, previewLoop, elapsed, previewEnd]);
   // Video timeline: play the transition from the previous page over the start of this one.
   const prevPage = useMemo(() => {
     const i = design.pages.findIndex((p) => p.id === page.id);
     return i > 0 ? design.pages[i - 1] : null;
   }, [design.pages, page.id]);
-  const showTransition = playing && timelineOpen && timelineMode === 'video' && !previewAnim && !!prevPage
+  const showTransition = playing && timelineOpen && timelineMode === 'video' && !previewing && !!prevPage
     && page.transition.type !== 'none' && playhead < page.transition.duration;
   const heldLabel = heldStop ? page.stops?.find((s) => s.id === heldStop)?.label : undefined;
 

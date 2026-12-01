@@ -263,6 +263,7 @@ textarea.input { height: auto; padding: 8px 9px; resize: vertical; line-height: 
 .anim-tile:hover { border-color: var(--accent); color: var(--text); }
 .anim-tile .demo { width: 34px; height: 24px; border-radius: 6px; position: relative; overflow: hidden; display: grid; place-items: center; }
 .anim-tile .demo i { width: 16px; height: 16px; border-radius: 5px; background: var(--grad); display: block; }
+.anim-tile .demo.item { width: 62px; height: 38px; }
 .anim-item { display: flex; align-items: center; gap: 7px; padding: 7px 8px; border: 1px solid var(--border); border-radius: 8px; margin-bottom: 5px; cursor: pointer; background: var(--panel); }
 .anim-item:hover { border-color: var(--border-strong); }
 .anim-item.on { border-color: var(--accent); background: var(--accent-soft); }
@@ -540,3 +541,62 @@ body.resizing-row, body.resizing-row * { cursor: row-resize !important; user-sel
 .cap-preset { border: 1px solid var(--border); background: var(--panel); border-radius: 7px; height: 30px; display: grid; place-items: center; cursor: pointer; color: var(--text-2); padding: 0; }
 .cap-preset:hover { border-color: var(--border-strong); color: var(--text); }
 .cap-preset.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+/* text spacing */
+.spacing-box { border: 1px solid var(--border); border-radius: 9px; padding: 8px 9px 4px; margin: 2px 0 8px; }
+.spacing-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; color: var(--text-2); margin: 2px 0 2px; }
+.spacing-box .range { margin-bottom: 6px; }
+.seg.mini button { height: 22px; padding: 0 7px; font-size: 11px; }
+/* properties panel navigation */
+.insp-nav { padding: 8px 10px 6px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; }
+.insp-search { display: flex; align-items: center; gap: 4px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 0 2px 0 8px; color: var(--text-3); }
+.insp-search:focus-within { border-color: var(--accent); }
+.insp-search input { flex: 1; min-width: 0; border: 0; background: transparent; height: 28px; font: inherit; font-size: 12.5px; color: var(--text); outline: none; }
+.insp-chips { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; padding-bottom: 1px; }
+.insp-chips::-webkit-scrollbar { display: none; }
+.insp-chip { flex: none; border: 1px solid var(--border); background: var(--panel); color: var(--text-2); border-radius: 999px; padding: 2px 9px; font: inherit; font-size: 11px; cursor: pointer; white-space: nowrap; }
+.insp-chip:hover { border-color: var(--accent); color: var(--accent); }
+.insp-chip.closed { opacity: .6; }
+.inspector-body { position: relative; }
+.sect-toggle { display: flex; align-items: center; gap: 5px; border: 0; background: transparent; padding: 0; margin: 0; font: inherit; font-weight: 700; font-size: 12.5px; color: var(--text); cursor: pointer; min-width: 0; text-align: left; }
+.sect-toggle:hover { color: var(--accent); }
+.sect-toggle .chev { transition: transform .15s; color: var(--text-3); flex: none; }
+.sect.collapsed .sect-toggle .chev { transform: rotate(-90deg); }
+.sect.collapsed .sect-head { margin-bottom: 0; }
+.sect.flash { animation: sectflash .7s; }
+@keyframes sectflash { 30% { background: var(--accent-soft); } }
+.insp-close { flex: none !important; width: 30px; }
+/* AI image tools */
+.ai-panel { border: 1px solid var(--border); border-radius: 10px; padding: 9px; margin-bottom: 8px; background: var(--panel); }
+.popover .ai-panel { border: 0; padding: 2px; margin: 0; }
+.ai-title { font-weight: 700; font-size: 12.5px; display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.ai-progress { display: flex; flex-direction: column; gap: 6px; }
+.ai-bar { height: 6px; border-radius: 6px; background: var(--panel-3); overflow: hidden; }
+.ai-bar > div { height: 100%; background: var(--accent); transition: width .2s; }
+/* canvas column + Canva-style floating toolbar */
+.workspace > .canvas-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; position: relative; background: var(--canvas-bg); }
+.canvas-col > .stage { flex: 1 1 0; min-height: 0; }
+.ctx-row { display: flex; justify-content: center; padding: 8px 54px 2px; min-width: 0; position: relative; z-index: 5; }
+.ctx-bar { display: flex; align-items: center; gap: 2px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); padding: 4px 6px; max-width: 100%; overflow-x: auto; scrollbar-width: thin; min-height: 44px; box-sizing: border-box; }
+.ctx-bar > * { flex: none; }
+.tb-btn { display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 7px; border: 0; background: transparent; border-radius: 7px; cursor: pointer; color: var(--text); font: inherit; font-size: 12.5px; font-weight: 500; white-space: nowrap; }
+.tb-btn:hover { background: var(--panel-3); }
+.tb-btn.on { background: var(--accent-soft); color: var(--accent); }
+.tb-btn.sm { width: 24px; padding: 0; justify-content: center; height: 26px; }
+.tb-btn.danger:hover { color: var(--danger); }
+.tb-btn:disabled { opacity: .4; cursor: default; }
+.tb-sep { width: 1px; align-self: stretch; background: var(--border); margin: 6px 4px; }
+.tb-label { font-size: 11.5px; font-weight: 700; color: var(--text-3); padding: 0 6px 0 4px; text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; }
+.tb-font { width: 150px; }
+.tb-font .select, .tb-font button { height: 32px; }
+.tb-size { display: inline-flex; align-items: center; gap: 2px; }
+.tb-cap { width: 120px; }
+.tb-cap .cap-btn span { display: none; }
+.open-props { position: absolute; right: 12px; top: 12px; z-index: 6; width: 34px; height: 34px; border-radius: 9px; border: 1px solid var(--border); background: var(--panel); box-shadow: var(--shadow-sm); cursor: pointer; color: var(--text-2); display: grid; place-items: center; }
+.open-props:hover { color: var(--accent); border-color: var(--accent); }
+/* Toolbar labels collapse to icons when the canvas column is narrow. */
+.ctx-row { container-type: inline-size; }
+@container (max-width: 980px) {
+  .ctx-bar .tb-btn > span { display: none; }
+  .ctx-bar .tb-font { width: 118px; }
+  .ctx-bar .tb-label { display: none; }
+}

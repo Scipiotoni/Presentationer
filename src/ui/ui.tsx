@@ -76,13 +76,19 @@ export function Popover({ anchor, onClose, children, placement = 'bottom', class
       if ((t as HTMLElement).closest?.('.popover')) return;
       onClose();
     };
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    // Escape closes only the popover, not also whatever is behind it (e.g. the selection).
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      onClose();
+    };
     const id = setTimeout(() => window.addEventListener('mousedown', down), 0);
-    window.addEventListener('keydown', key);
+    window.addEventListener('keydown', key, true);
     return () => {
       clearTimeout(id);
       window.removeEventListener('mousedown', down);
-      window.removeEventListener('keydown', key);
+      window.removeEventListener('keydown', key, true);
     };
   }, [anchor, onClose]);
   return createPortal(
