@@ -94,7 +94,7 @@ The database is snapshotted a few seconds after each change and on shutdown, and
 - Colour tools: HSV picker with alpha, eyedropper, document colours, recent colours, palettes, and gradient editing (linear, radial and conic) with draggable stops.
 
 ### Workspace layouts
-- The layout button in the top bar has presets: **Canva-style** (the default for new users), (a floating toolbar above the canvas with the most-used settings for whatever is selected, and a properties panel that opens only when you ask for it), **Classic** (properties panel always shown), **PowerPoint-style** (slide list beside the canvas), **Focus** (compact, bigger canvas) and **Mirrored** (properties left, tools right).
+- The layout button in the top bar has presets: **Canva-style** (the default for new users: a floating toolbar above the canvas with the most-used settings for whatever is selected, and a properties panel that opens only when you ask for it), **Classic** (properties panel always shown), **PowerPoint-style** (slide list beside the canvas), **Focus** (compact, bigger canvas) and **Mirrored** (properties left, tools right).
 - Every panel can be resized:
   - drag the edge of the tools panel, the properties panel, the page thumbnails or the timeline;
   - double-click an edge to reset it;
