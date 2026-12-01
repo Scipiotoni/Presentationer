@@ -216,6 +216,7 @@ export const ElementView = memo(function ElementView({ el: rawEl, stateOverride:
   return (
     <div
       data-eid={el.id}
+      data-action={clickable ? '' : undefined}
       className={`pv-el${ghost ? ' pv-ghost' : ''}`}
       style={{
         position: 'absolute',

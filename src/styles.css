@@ -369,7 +369,7 @@ textarea.input { height: auto; padding: 8px 9px; resize: vertical; line-height: 
 .present-ui span { font-variant-numeric: tabular-nums; font-weight: 600; padding: 0 8px; font-size: 12.5px; }
 .laser { position: fixed; width: 18px; height: 18px; border-radius: 50%; background: radial-gradient(circle, #ff3b3b 0 35%, rgba(255,59,59,.35) 60%, transparent 70%); pointer-events: none; z-index: 20; transform: translate(-50%, -50%); }
 .blackout { position: fixed; inset: 0; z-index: 15; }
-.hold-overlay { position: absolute; inset: 0; z-index: 5; cursor: pointer; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 4%; }
+.hold-overlay { position: absolute; inset: 0; z-index: 5; pointer-events: none; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 4%; }
 .hold-pill { background: rgba(15, 15, 22, .72); backdrop-filter: blur(8px); color: #fff; font-size: 13px; font-weight: 500; padding: 7px 14px; border-radius: 999px; opacity: 0; animation: holdpill .3s .6s forwards; pointer-events: none; max-width: 90%; text-align: center; }
 @keyframes holdpill { to { opacity: 1 } }
 
@@ -465,3 +465,15 @@ textarea.input { height: auto; padding: 8px 9px; resize: vertical; line-height: 
   .design-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
   .modal .grid2 { grid-template-columns: 1fr; }
 }
+
+/* buttons (Elements panel) */
+.btn-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.btn-tile-wrap { border-radius: 9px; padding: 2px; border: 2px solid transparent; }
+.btn-tile-wrap.on { border-color: var(--accent); }
+.btn-tile { width: 100%; height: 46px; display: grid; place-items: center; border: 1px solid var(--border); background: var(--panel-2); border-radius: 7px; cursor: pointer; padding: 0; font: inherit; font-size: 10.5px; }
+.btn-tile span { display: inline-grid; place-items: center; line-height: 1; }
+.btn-tile:hover { border-color: var(--border-strong); }
+.action-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.action-chips .chip { border: 1px solid var(--border); background: var(--panel); color: var(--text); border-radius: 999px; padding: 5px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+.action-chips .chip:hover { border-color: var(--accent); background: var(--accent-soft); }
+.buttons-section { margin-bottom: 6px; }

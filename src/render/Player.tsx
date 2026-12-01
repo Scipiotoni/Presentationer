@@ -1,8 +1,8 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { Design, DesignElement, Interaction } from '../lib/types';
+import type { Design, DesignElement, Interaction, Page } from '../lib/types';
 import { PageView } from './PageView';
 import { TransitionView } from './TransitionView';
-import { buildSchedule } from '../lib/animation/engine';
+import { buildSchedule, findElement, walkElements, type AnimControl } from '../lib/animation/engine';
 import { ensureDesignFonts } from '../lib/fonts';
 import { sortedStops } from '../lib/stops';
 
@@ -52,7 +52,8 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(
   const [pageIdx, setPageIdx] = useState(() => (visible.includes(startPage) ? startPage : visible[0] ?? 0));
   const [pageStart, setPageStart] = useState(() => performance.now());
   const [stepStarts, setStepStarts] = useState<number[]>([0]);
-  const [triggers, setTriggers] = useState<Record<string, number>>({});
+  /** Animations played / toggled by buttons. `at` is wall-clock time, so they keep running during pauses. */
+  const [ctl, setCtl] = useState<Record<string, { at: number; delay?: number; reverse?: boolean; off?: boolean }>>({});
   const [overrides, setOverrides] = useState<Record<string, { hidden?: boolean }>>({});
   const [trans, setTrans] = useState<TransitionState | null>(null);
   const [now, setNow] = useState(() => performance.now());
@@ -65,10 +66,22 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(
   // Playback freezes at the first pause point it reaches until next() releases it.
   const hold = stops.find((s) => s.t <= rawT && !passed.includes(s.id)) ?? null;
   const t = hold ? hold.t : rawT;
+  const ctlNow = hold && Object.keys(ctl).length ? now : 0;
+  const control = useMemo(() => {
+    const out: Record<string, AnimControl> = {};
+    for (const [id, c] of Object.entries(ctl)) {
+      // Page time of the moment the button was pressed (page time is frozen during a pause).
+      const start = hold ? hold.t - (ctlNow - c.at) : c.at - pageStart;
+      out[id] = { start: start + (c.delay ?? 0), reverse: c.reverse, off: c.off };
+    }
+    return out;
+  }, [ctl, hold, ctlNow, pageStart]);
   const schedule = useMemo(
-    () => buildSchedule(page, mode === 'steps' ? stepStarts : null, triggers),
-    [page, mode, stepStarts, triggers],
+    () => buildSchedule(page, mode === 'steps' ? stepStarts : null, null, { control }),
+    [page, mode, stepStarts, control],
   );
+  const live = useRef({ schedule, t });
+  live.current = { schedule, t };
   const step = stepStarts.length - 1;
 
   useEffect(() => { ensureDesignFonts(design); }, [design]);
@@ -82,6 +95,7 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(
     if (pausedAt.current !== null) {
       const d = performance.now() - pausedAt.current;
       setPageStart((s) => s + d);
+      setCtl((c) => Object.fromEntries(Object.entries(c).map(([k, v]) => [k, { ...v, at: v.at + d }])));
       pausedAt.current = null;
     }
     let raf = 0;
@@ -101,7 +115,7 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(
     else setTrans(null);
     setPageIdx(idx);
     setOverrides({});
-    setTriggers({});
+    setCtl({});
     // Stepping backwards shows the finished page, so its pauses count as done.
     setPassed(final ? (target.stops ?? []).map((s) => s.id) : []);
     if (final) {
@@ -205,7 +219,32 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(
       case 'firstPage': enterPage(visible[0] ?? 0); break;
       case 'goToPage': { const i = pages.findIndex((p) => p.id === target); if (i >= 0) enterPage(i); break; }
       case 'openUrl': if (target && /^(https?:|mailto:|tel:)/i.test(target)) window.open(target, '_blank', 'noopener,noreferrer'); break;
-      case 'playAnimation': if (target) setTriggers((x) => ({ ...x, [target]: performance.now() - pageStart })); break;
+      case 'playAnimation': case 'toggleAnimation': {
+        const ids = animTargets(page, target);
+        if (!ids.length) break;
+        const real = performance.now();
+        const { schedule: sc, t: pt } = live.current;
+        setCtl((x) => {
+          const nc = { ...x };
+          for (const id of ids) {
+            const a = page.animations.find((y) => y.id === id)!;
+            if (it.action === 'playAnimation') { nc[id] = { at: real, delay: Math.max(0, a.delay) }; continue; }
+            // Toggle: played → play backwards, not played / reversed → play forwards (from where it is),
+            // looping → stop / start.
+            const item = sc.items.find((y) => y.anim.id === id);
+            if (!item) { nc[id] = { at: real }; continue; }
+            const raw = pt - item.start;
+            if (item.infinite) nc[id] = raw >= 0 ? { at: real, off: true } : { at: real };
+            else if (item.reverse) nc[id] = { at: raw >= item.total ? real : real - (item.total - raw) };
+            else if (!(raw >= 0)) nc[id] = { at: real };
+            else nc[id] = { at: real - (item.total - Math.min(raw, item.total)), reverse: true };
+          }
+          return nc;
+        });
+        break;
+      }
+      case 'continue': next(); break;
+      case 'lastPage': enterPage(visible[visible.length - 1] ?? pages.length - 1); break;
       case 'show': if (target) setOverrides((o) => ({ ...o, [target]: { hidden: false } })); break;
       case 'hide': if (target) setOverrides((o) => ({ ...o, [target]: { hidden: true } })); break;
       case 'toggle': if (target) setOverrides((o) => {
@@ -213,15 +252,17 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(
         const cur = o[target]?.hidden ?? el?.hidden ?? false;
         return { ...o, [target]: { hidden: !cur } };
       }); break;
-      case 'playMedia': case 'pauseMedia': {
+      case 'playMedia': case 'pauseMedia': case 'toggleMedia': {
         const v = document.querySelector<HTMLVideoElement>(`[data-eid="${target}"] video`);
-        if (v) (it.action === 'playMedia' ? v.play() : v.pause());
+        if (!v) break;
+        const play = it.action === 'playMedia' || (it.action === 'toggleMedia' && v.paused);
+        if (play) v.play().catch(() => undefined); else v.pause();
         break;
       }
       case 'restartPage': restart(); break;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pages, page, pageStart, enterPage, restart, visible]);
+  }, [pages, page, pageStart, enterPage, restart, visible, next]);
 
   const scale = Math.min(fit.width / design.width, fit.height / design.height);
   const stage = (
@@ -243,16 +284,38 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(
     </div>
   );
   return (
-    <div className="present-stage" style={{ width: design.width * scale, height: design.height * scale, overflow: 'hidden', position: 'relative' }}>
+    <div
+      className="present-stage"
+      style={{ width: design.width * scale, height: design.height * scale, overflow: 'hidden', position: 'relative' }}
+      onClickCapture={(e) => {
+        // During a pause, a click continues, except on buttons, which do their own thing.
+        if (!hold || paused || (e.target as HTMLElement).closest('[data-action]')) return;
+        e.stopPropagation();
+        release();
+      }}
+    >
       {stage}
       {hold && !paused && (
-        <div className="hold-overlay" onClick={(e) => { e.stopPropagation(); release(); }}>
+        <div className="hold-overlay">
           <span className="hold-pill">{hold.label ? <b>{hold.label} · </b> : null}Press any key or click to continue</span>
         </div>
       )}
     </div>
   );
 });
+
+/** Animation ids an interaction targets: one animation, or every animation of an element ("el:<id>"). */
+export function animTargets(page: Page, target?: string): string[] {
+  if (!target) return [];
+  if (target.startsWith('el:')) {
+    const elId = target.slice(3);
+    const ids = new Set<string>();
+    const el = page.elements.length ? findElement(page.elements, elId) : null;
+    if (el) walkElements([el], (x) => ids.add(x.id));
+    return page.animations.filter((a) => ids.has(a.elementId) && !a.disabled).map((a) => a.id);
+  }
+  return page.animations.some((a) => a.id === target && !a.disabled) ? [target] : [];
+}
 
 /** Measures an element's size (for fitting the player). */
 export function useBoxSize<T extends HTMLElement>() {

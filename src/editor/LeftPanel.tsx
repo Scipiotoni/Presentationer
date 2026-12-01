@@ -21,6 +21,7 @@ import { Layouts } from '../api';
 import { MagicWrite } from './ai';
 import type { DesignElement, Upload as UploadT, ShapeKind } from '../lib/types';
 import { TYPE_ICONS } from './Timeline';
+import { BUTTON_STYLES, BUTTON_ACTIONS, ButtonTile, addButton } from './buttons';
 import { fontStack, loadGoogleFont, ensureDesignFonts } from '../lib/fonts';
 import { safeSvg } from '../lib/html';
 
@@ -225,6 +226,31 @@ function ShapeTile({ kind, params, ratio, label }: { kind: ShapeKind; params?: R
   );
 }
 
+function ButtonsSection() {
+  const [styleId, setStyleId] = useState('pill');
+  const style = BUTTON_STYLES.find((b) => b.id === styleId) ?? BUTTON_STYLES[0];
+  return (
+    <div className="buttons-section">
+      <div className="section-title">Buttons</div>
+      <div className="small muted" style={{ margin: '-2px 0 6px' }}>1. Pick a style</div>
+      <div className="btn-tiles">
+        {BUTTON_STYLES.map((b) => (
+          <div key={b.id} className={`btn-tile-wrap ${b.id === styleId ? 'on' : ''}`}>
+            <ButtonTile style={b} onClick={() => setStyleId(b.id)} />
+          </div>
+        ))}
+      </div>
+      <div className="small muted" style={{ margin: '8px 0 6px' }}>2. Click what the button does to add it</div>
+      <div className="action-chips">
+        {BUTTON_ACTIONS.map((a) => (
+          <button key={a.id} className="chip" title={a.hint} onClick={() => addButton(style, a)}>{a.label}</button>
+        ))}
+      </div>
+      <div className="small muted" style={{ marginTop: 6 }}>Any element can act as a button: select it and open the <b>Interact</b> tab.</div>
+    </div>
+  );
+}
+
 function ElementsPanel() {
   const [q, setQ] = useState('');
   const dq = useDebounced(q, 300);
@@ -243,6 +269,7 @@ function ElementsPanel() {
           <div className="asset-grid">{results.map((it) => <IconTile key={it.prefix + it.name} it={it} />)}</div>
         ) : (
           <>
+            <ButtonsSection />
             {SHAPE_CATALOG.map((g) => (
               <div key={g.group}>
                 <div className="section-title">{g.group}</div>

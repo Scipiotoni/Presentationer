@@ -16,6 +16,18 @@ export interface ScheduledAnim {
   infinite: boolean;
   units: number;
   disabled?: boolean;
+  /** Played backwards (toggled off by an interaction). */
+  reverse?: boolean;
+}
+
+/** Runtime control of one animation by interactions (play / toggle buttons). */
+export interface AnimControl {
+  /** Page time the (re)play starts at. */
+  start: number;
+  /** Play backwards, ending in the state before the animation. */
+  reverse?: boolean;
+  /** Stopped: the element is shown as if the animation did not exist (looping animations). */
+  off?: boolean;
 }
 
 export interface Schedule {
@@ -87,7 +99,7 @@ export function buildSchedule(
   page: Page,
   stepStarts: (number | undefined)[] | null = null,
   triggerStarts: Record<string, number> | null = null,
-  opts: { includeDisabled?: boolean } = {},
+  opts: { includeDisabled?: boolean; control?: Record<string, AnimControl> } = {},
 ): Schedule {
   const items: ScheduledAnim[] = [];
   let step = 0;
@@ -97,6 +109,13 @@ export function buildSchedule(
   let maxEndAll = 0;
   let hasPrevInStep = false;
   const stepTimes = [0];
+  // Interactions can replay, reverse or stop an animation without moving the rest of the sequence.
+  const push = (it: ScheduledAnim) => {
+    const c = opts.control?.[it.anim.id];
+    if (!c) return items.push(it);
+    if (c.off) return;
+    items.push({ ...it, start: c.start, end: c.start + it.total, reverse: c.reverse });
+  };
   for (const anim of page.animations) {
     if (anim.disabled && !opts.includeDisabled) continue;
     const el = findElement(page.elements, anim.elementId);
@@ -107,7 +126,7 @@ export function buildSchedule(
       const infinite = anim.repeat === 0;
       const total = infinite ? iter : iter * Math.max(1, anim.repeat);
       const start = (triggerStarts?.[anim.id] ?? Infinity) + Math.max(0, anim.delay);
-      items.push({ anim, start, iter, total, end: start + total, step: -1, infinite, units });
+      push({ anim, start, iter, total, end: start + total, step: -1, infinite, units });
       continue;
     }
     let base: number;
@@ -128,7 +147,7 @@ export function buildSchedule(
     const total = infinite ? iter : iter * Math.max(1, anim.repeat);
     const start = base + Math.max(0, anim.delay);
     const end = start + total;
-    items.push({ anim, start, iter, total, end, step, infinite, units, disabled: anim.disabled });
+    push({ anim, start, iter, total, end, step, infinite, units, disabled: anim.disabled });
     prevBase = base;
     hasPrevInStep = true;
     if (Number.isFinite(end)) {
@@ -215,6 +234,23 @@ export function evaluateElement(el: DesignElement, items: ScheduledAnim[] | unde
   for (const it of items) {
     if (!(t >= it.start)) continue; // pending (also handles Infinity)
     const a = it.anim;
+    if (it.reverse) {
+      // Played backwards: runs from the finished state back to the state before the animation.
+      const raw = t - it.start;
+      if (raw >= it.total) {
+        if (a.kind === 'entrance') visible = false;
+        else if (a.kind === 'exit') visible = true;
+        continue; // motion and held emphasis are back at rest
+      }
+      if (a.kind === 'entrance' || a.kind === 'exit') visible = true;
+      const back = it.total - raw;
+      if (isText && it.units > 1 && (a.kind === 'entrance' || a.kind === 'exit' || a.kind === 'emphasis')) {
+        units.push({ item: it, local: Math.min(back, it.iter) });
+        continue;
+      }
+      combine(state, effectState(a, iterProgress(it, back).r, ctx));
+      continue;
+    }
     const local = t - it.start;
     const done = !it.infinite && local >= it.total;
     if (a.kind === 'entrance') visible = true;

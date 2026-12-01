@@ -191,7 +191,7 @@ function Viewer({ design, summary, link, token }: { design: Design; summary: Des
       </div>
       <div style={{ flex: 1, display: 'flex', minHeight: 0 }}>
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-          <div ref={box} style={{ flex: 1, display: 'grid', placeItems: 'center', padding: 24, minHeight: 0 }} onClick={(e) => { if (!(e.target as HTMLElement).closest('[data-eid]')) player.current?.next(); }}>
+          <div ref={box} style={{ flex: 1, display: 'grid', placeItems: 'center', padding: 24, minHeight: 0 }} onClick={(e) => { if (!(e.target as HTMLElement).closest('[data-action]')) player.current?.next(); }}>
             <div className="viewer-page">
               <Player ref={player} design={design} mode={design.settings.autoplay ? 'auto' : 'steps'} loop={design.settings.loop} fit={{ width: size.width - 48, height: size.height - 48 }} onChange={setState} autoAdvance={design.settings.autoplay} />
             </div>
@@ -216,7 +216,7 @@ function EmbedView({ design, title }: { design: Design; title: string }) {
   const [box, size] = useBoxSize<HTMLDivElement>();
   const [state, setState] = useState({ page: 0, step: 0, steps: 0 });
   return (
-    <div ref={box} style={{ position: 'fixed', inset: 0, background: '#111', display: 'grid', placeItems: 'center' }} onClick={(e) => { if (!(e.target as HTMLElement).closest('[data-eid], button')) player.current?.next(); }}>
+    <div ref={box} style={{ position: 'fixed', inset: 0, background: '#111', display: 'grid', placeItems: 'center' }} onClick={(e) => { if (!(e.target as HTMLElement).closest('[data-action], button')) player.current?.next(); }}>
       <Player ref={player} design={design} mode={design.settings.autoplay ? 'auto' : 'steps'} loop={design.settings.loop} fit={size} onChange={setState} autoAdvance={design.settings.autoplay} />
       <div className="present-ui show" style={{ opacity: 0.9 }}>
         <button className="ibtn" onClick={() => player.current?.prev()}><ChevronLeft size={16} /></button>

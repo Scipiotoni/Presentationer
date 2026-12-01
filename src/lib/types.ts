@@ -75,14 +75,15 @@ export interface Keyframe {
 export type HoverEffect = 'none' | 'grow' | 'shrink' | 'lift' | 'glow' | 'dim' | 'tilt' | 'brighten' | 'pulse';
 
 export type InteractionAction =
-  | 'goToPage' | 'nextPage' | 'prevPage' | 'firstPage' | 'openUrl' | 'playAnimation'
-  | 'show' | 'hide' | 'toggle' | 'playMedia' | 'pauseMedia' | 'restartPage';
+  | 'goToPage' | 'nextPage' | 'prevPage' | 'firstPage' | 'lastPage' | 'openUrl'
+  | 'playAnimation' | 'toggleAnimation'
+  | 'show' | 'hide' | 'toggle' | 'playMedia' | 'pauseMedia' | 'toggleMedia' | 'restartPage' | 'continue';
 
 export interface Interaction {
   id: ID;
   trigger: 'click' | 'hover' | 'hoverEnd' | 'doubleClick';
   action: InteractionAction;
-  target?: string; // page id / element id / animation id / url
+  target?: string; // page id / element id / animation id ("el:<id>" = all of an element's animations) / url
 }
 
 export interface ElementTiming {

@@ -118,8 +118,7 @@ export function PresentMode({ design, startPage = 0, onExit, autoplay, title = '
       style={{ cursor: laser ? 'none' : undefined, zIndex: 900 }}
       onMouseMove={(e) => { setShowUi(true); if (laser) setLaserPos({ x: e.clientX, y: e.clientY }); }}
       onClick={(e) => {
-        if ((e.target as HTMLElement).closest('.present-ui, [data-eid] [style*="pointer"]')) return;
-        if ((e.target as HTMLElement).closest('.pv-el')?.getAttribute('style')?.includes('cursor: pointer')) return;
+        if ((e.target as HTMLElement).closest('.present-ui, [data-action]')) return;
         playerRef.current?.next();
       }}
       onContextMenu={(e) => { e.preventDefault(); playerRef.current?.prev(); }}

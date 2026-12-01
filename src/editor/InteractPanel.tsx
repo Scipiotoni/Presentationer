@@ -8,19 +8,29 @@ import { Field, Seg } from '../ui/ui';
 import { Sect } from './DesignPanel';
 import { uid } from '../lib/util';
 
-const ACTIONS: { v: InteractionAction; label: string; target?: 'page' | 'element' | 'anim' | 'url' | 'media' }[] = [
+const ACTIONS: { v: InteractionAction; label: string; target?: 'page' | 'element' | 'anim' | 'url' | 'media'; hint?: string }[] = [
   { v: 'nextPage', label: 'Next page' },
   { v: 'prevPage', label: 'Previous page' },
   { v: 'firstPage', label: 'First page' },
+  { v: 'lastPage', label: 'Last page' },
   { v: 'goToPage', label: 'Go to page…', target: 'page' },
+  { v: 'continue', label: 'Continue (after a pause / next click step)', hint: 'Continues from a pause point; otherwise plays the next click animation or goes to the next page.' },
+  { v: 'toggleAnimation', label: 'Toggle animation…', target: 'anim', hint: 'First click plays the animation, the next click plays it backwards. Looping animations start and stop.' },
+  { v: 'playAnimation', label: 'Play animation…', target: 'anim', hint: 'Plays the animation (again) from the start, after its delay.' },
+  { v: 'show', label: 'Show item…', target: 'element' },
+  { v: 'hide', label: 'Hide item…', target: 'element' },
+  { v: 'toggle', label: 'Show / hide item…', target: 'element' },
   { v: 'openUrl', label: 'Open website…', target: 'url' },
-  { v: 'playAnimation', label: 'Play animation…', target: 'anim' },
-  { v: 'show', label: 'Show element…', target: 'element' },
-  { v: 'hide', label: 'Hide element…', target: 'element' },
-  { v: 'toggle', label: 'Toggle element…', target: 'element' },
+  { v: 'toggleMedia', label: 'Play / pause video…', target: 'media' },
   { v: 'playMedia', label: 'Play video…', target: 'media' },
   { v: 'pauseMedia', label: 'Pause video…', target: 'media' },
   { v: 'restartPage', label: 'Replay page animations' },
+];
+
+const QUICK: { v: InteractionAction; label: string }[] = [
+  { v: 'goToPage', label: 'Go to page' }, { v: 'nextPage', label: 'Next page' }, { v: 'prevPage', label: 'Back' },
+  { v: 'toggleAnimation', label: 'Toggle animation' }, { v: 'playAnimation', label: 'Play animation' }, { v: 'toggle', label: 'Show / hide item' },
+  { v: 'continue', label: 'Continue' }, { v: 'openUrl', label: 'Open website' }, { v: 'toggleMedia', label: 'Play / pause video' },
 ];
 
 const HOVERS: { v: HoverEffect; label: string }[] = [
@@ -51,6 +61,12 @@ export function InteractPanel() {
     const it = e.interactions?.find((i) => i.id === id);
     if (it) Object.assign(it, patch);
   });
+  const addAction = (action: InteractionAction) => upd((e) => {
+    e.interactions = [...(e.interactions ?? []), { id: uid(), trigger: 'click', action }];
+    if (!e.hover || e.hover === 'none') e.hover = 'grow';
+  });
+  // Items that have animations, for the "toggle / play animation" pickers.
+  const animated = allEls.filter((x) => page.animations.some((a) => a.elementId === x.id));
   return (
     <div>
       <Sect title="Link">
@@ -73,10 +89,17 @@ export function InteractPanel() {
           ))}
         </div>
       </Sect>
-      <Sect title="Interactions" action={
-        <button className="ibtn sm" title="Add interaction" onClick={() => upd((e) => { e.interactions = [...(e.interactions ?? []), { id: uid(), trigger: 'click', action: 'nextPage' }]; })}><Plus size={14} /></button>
+      <Sect title="Button actions" action={
+        <button className="ibtn sm" title="Add action" onClick={() => addAction('nextPage')}><Plus size={14} /></button>
       }>
-        {!(el.interactions?.length) && <div className="small muted">Add actions like “on click → go to page 3” or “on hover → show tooltip”.</div>}
+        {!(el.interactions?.length) && (
+          <>
+            <div className="small muted" style={{ marginBottom: 8 }}>Turn this into a button. When it's clicked:</div>
+            <div className="action-chips" style={{ marginBottom: 10 }}>
+              {QUICK.map((q) => <button key={q.v} className="chip" onClick={() => addAction(q.v)}>{q.label}</button>)}
+            </div>
+          </>
+        )}
         {el.interactions?.map((it) => {
           const info = ACTIONS.find((a) => a.v === it.action)!;
           return (
@@ -112,25 +135,50 @@ export function InteractPanel() {
                   </select>
                 </Field>
               )}
-              {info.target === 'anim' && (
-                <Field label="Animation">
-                  <select className="select" value={it.target ?? ''} onChange={(e) => updInt(it.id, { target: e.target.value })}>
-                    <option value="">Choose…</option>
-                    {page.animations.map((a) => {
-                      const t = findElement(page.elements, a.elementId);
-                      return <option key={a.id} value={a.id}>{effectLabel(a)} · {t ? elementLabel(t) : ''}{a.start === 'onTrigger' ? ' (trigger)' : ''}</option>;
-                    })}
-                  </select>
-                </Field>
-              )}
-              {info.target === 'anim' && it.target && page.animations.find((a) => a.id === it.target)?.start !== 'onTrigger' && (
-                <div className="small muted">Tip: set that animation's start to “On interaction” so it only plays when triggered.</div>
-              )}
+              {info.target === 'anim' && <AnimTarget it={it} animated={animated} onChange={(target) => updInt(it.id, { target })} />}
+              {info.hint && <div className="small muted" style={{ marginTop: 4 }}>{info.hint}</div>}
             </div>
           );
         })}
-        <div className="small muted">Tip: hide an element (eye icon in Layers) and “Show” it on click to build reveals, tooltips and quizzes.</div>
+        <div className="small muted">Buttons work when you Present, and in view links and embeds (in the editor, clicking just selects). Tip: hide an item and “Show” it on click to build reveals, tooltips and quizzes.</div>
       </Sect>
     </div>
+  );
+}
+
+/** Picks an item, then one of its animations (or all of them). Stored as an animation id or "el:<item id>". */
+function AnimTarget({ it, animated, onChange }: { it: Interaction; animated: DesignElement[]; onChange: (target: string) => void }) {
+  const page = useEditor((s) => s.page());
+  const st = useEditor.getState();
+  const target = it.target ?? '';
+  const anim = page.animations.find((a) => a.id === target);
+  const itemId = target.startsWith('el:') ? target.slice(3) : anim?.elementId ?? '';
+  const anims = page.animations.filter((a) => a.elementId === itemId);
+  const ids = target.startsWith('el:') ? anims.map((a) => a.id) : anim ? [anim.id] : [];
+  const waiting = ids.length > 0 && ids.every((id) => page.animations.find((a) => a.id === id)?.start === 'onTrigger');
+  if (!animated.length) return <div className="small muted">No animations on this page yet. Add one to an item in the Animate tab first.</div>;
+  return (
+    <>
+      <Field label="Item">
+        <select className="select" value={itemId} onChange={(e) => onChange(e.target.value ? 'el:' + e.target.value : '')}>
+          <option value="">Choose…</option>
+          {animated.map((x) => <option key={x.id} value={x.id}>{elementLabel(x)}</option>)}
+        </select>
+      </Field>
+      {itemId && (
+        <Field label="Animation">
+          <select className="select" value={target} onChange={(e) => onChange(e.target.value)}>
+            <option value={'el:' + itemId}>{anims.length > 1 ? `All ${anims.length} animations` : 'Its animation'}</option>
+            {anims.length > 1 && anims.map((a) => <option key={a.id} value={a.id}>{effectLabel(a)} ({a.kind})</option>)}
+          </select>
+        </Field>
+      )}
+      {ids.length > 0 && !waiting && (
+        <div className="small muted" style={{ display: 'flex', gap: 6, alignItems: 'center', margin: '2px 0 4px' }}>
+          <span style={{ flex: 1 }}>It also plays on its own when the page starts.</span>
+          <button className="btn sm" title="Set the animation to start “On interaction”, so it waits for this button" onClick={() => st.updatePage((p) => { p.animations.forEach((a) => { if (ids.includes(a.id)) a.start = 'onTrigger'; }); })}>Wait for button</button>
+        </div>
+      )}
+    </>
   );
 }

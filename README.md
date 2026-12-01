@@ -124,8 +124,18 @@ The database is snapshotted a few seconds after each change and on shutdown, and
   - Sonnet 5.5 and Opus 5.5 can be selected for higher quality.
 - **Image upscaling** (2× / 4×, up to 4096 px) runs on your device: free, no credits. Claude reads images but doesn't generate them, so upscaling is done locally.
 
-### Interactivity
-- Links to websites or to other pages, hover effects (grow, lift, glow, tilt and others), and interactions: on click, double-click, hover or hover-end, go to a page, open a URL, show/hide/toggle elements, play an animation, or play/pause a video. You can build quizzes, menus and clickable prototypes with these.
+### Buttons and interactivity
+- **Buttons**: the Elements panel has 8 button styles (pill, rounded, outline, soft, gradient, square, glass and circle) and one-click buttons that already do something: next page, back, go to page, home, toggle animation, play animation, show / hide an item, continue, open a website, play / pause a video and replay page. Any element can also act as a button.
+- **Button actions** (on click, double-click, mouse enter or mouse leave):
+  - go to the next, previous, first or last page, or a page you pick;
+  - **toggle an item's animation**: the first click plays it, the next click plays it backwards from wherever it is, and looping animations start and stop;
+  - play (or replay) an item's animation;
+  - show, hide or toggle an item;
+  - continue after a pause point or play the next click step;
+  - open a website, play or pause a video, or replay the page.
+- For animations, you pick the item and then one of its animations, or all of them. "Wait for button" makes an animation start only when the button is pressed.
+- Buttons still work while playback is stopped at a pause point, so you can build quizzes and reveals that wait for the audience. Animations started by buttons keep running in real time during a pause.
+- Links to websites or pages, plus hover effects (grow, lift, glow, tilt and others). Buttons work when presenting and in view links and embeds.
 
 ### Presenting
 - Full-screen presentation with click builds, keyboard and click navigation, a laser pointer, black or white screen, a slide grid, and jumping to a slide by typing its number and pressing Enter.
