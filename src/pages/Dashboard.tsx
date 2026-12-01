@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Home, Star, Users, Trash2, Folder, FolderPlus, Search, Plus, MoreVertical, Copy, Pencil, RotateCcw, LogOut, LayoutTemplate,
-  Moon, Sun, Settings, StarOff, FolderInput, Eye,
+  Moon, Sun, Settings, StarOff, FolderInput, Eye, Sparkles,
 } from 'lucide-react';
 import { Auth, Designs } from '../api';
 import { useApp } from '../store/app';
@@ -13,6 +13,7 @@ import { PageThumb } from '../render/PageView';
 import { MenuButton, Modal, Spinner, toast, Avatar, Field, useDebounced } from '../ui/ui';
 import { timeAgo } from '../lib/util';
 import { ensureDesignFonts } from '../lib/fonts';
+import { AISettingsDialog, useAI } from '../editor/ai';
 
 type Filter = 'all' | 'starred' | 'shared' | 'trash' | `folder:${string}` | 'templates';
 
@@ -98,6 +99,7 @@ export function Dashboard() {
           <div style={{ minWidth: 0, flex: 1 }}><b style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis' }}>{user.name}</b><span className="small muted">{user.email}</span></div>
           <MenuButton className="ibtn" placement="top" items={[
             { label: 'Account settings', icon: <Settings size={15} />, onClick: () => setSettings(true) },
+            { label: 'Claude AI settings', icon: <Sparkles size={15} />, onClick: () => useAI.setState({ settingsOpen: true }) },
             { label: theme === 'dark' ? 'Light mode' : 'Dark mode', icon: theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />, onClick: () => setTheme(theme === 'dark' ? 'light' : 'dark') },
             { label: 'Log out', icon: <LogOut size={15} />, onClick: logout },
           ]}><MoreVertical size={16} /></MenuButton>
@@ -161,6 +163,7 @@ export function Dashboard() {
         </Modal>
       )}
       {settings && <AccountDialog onClose={() => setSettings(false)} />}
+      <AISettingsDialog />
     </div>
   );
 }

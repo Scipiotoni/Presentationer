@@ -16,6 +16,7 @@ import { useShortcuts } from './actions';
 import { useAutosave, useRealtime, saveNow } from './sync';
 import { PageThumb } from '../render/PageView';
 import { PresentMode } from '../pages/Present';
+import { AIMenu, AISettingsDialog, ProofreadDialog } from './ai';
 import { MenuButton, Avatar, Popover, Menu, toast } from '../ui/ui';
 import { Designs } from '../api';
 import { normalizeDesign, newDesign } from '../lib/defaults';
@@ -97,6 +98,7 @@ function TopBar({ onPresent, onShare, onExport, onHistory, onShortcuts, onCommen
         </div>
       )}
       {designId && <button className="ibtn" title="Comments" onClick={onComments}><MessageSquare size={17} /></button>}
+      <AIMenu />
       <button className="btn" title="Play this page's animations (K)" onClick={() => st.set({ timelineOpen: true, playing: !st.playing, playhead: st.playing ? st.playhead : 0 })}><Sparkles size={15} /> Preview</button>
       <div className="row" style={{ gap: 0 }}>
         <button className="btn" style={{ borderTopRightRadius: 0, borderBottomRightRadius: 0 }} onClick={() => onPresent()} title="Present (Ctrl+Enter)"><Play size={15} /> Present</button>
@@ -167,6 +169,7 @@ function PagesBar() {
         <Popover anchor={{ x: menu.x, y: menu.y - 160 }} onClose={() => setMenu(null)}>
           <Menu onClose={() => setMenu(null)} items={[
             { label: 'Add page after', icon: <Plus size={15} />, onClick: () => st.addPage(menu.id) },
+            { label: 'New page with layout…', icon: <Plus size={15} />, onClick: () => st.set({ leftTab: 'layouts' }) },
             { label: 'Duplicate page', icon: <Copy size={15} />, onClick: () => st.duplicatePage(menu.id) },
             { label: pages.find((p) => p.id === menu.id)?.hidden ? 'Show page' : 'Hide page', icon: <EyeOff size={15} />, onClick: () => st.commit((d) => { const p = d.pages.find((x) => x.id === menu.id); if (p) p.hidden = !p.hidden; }) },
             { label: 'Delete page', icon: <Trash2 size={15} />, danger: true, disabled: pages.length <= 1, onClick: () => st.deletePage(menu.id) },
@@ -218,6 +221,8 @@ export function Editor() {
       {dialog === 'export' && <ExportDialog onClose={() => setDialog(null)} />}
       {dialog === 'history' && <HistoryDialog onClose={() => setDialog(null)} />}
       {dialog === 'shortcuts' && <ShortcutsDialog onClose={() => setDialog(null)} />}
+      <AISettingsDialog />
+      <ProofreadDialog />
       {present && <PresentMode design={design} title={title} startPage={present.start} autoplay={present.autoplay} onExit={() => setPresent(null)} />}
     </div>
   );

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   LayoutTemplate, Shapes, Type, Image as ImageIcon, Smile, Sticker, Wallpaper, Upload, Briefcase, Layers, PenTool, Search,
-  Eye, EyeOff, Lock, Unlock, ChevronRight, ChevronDown, Trash2, Globe, X, Plus, Loader2, Highlighter, Pen, Brush,
+  Eye, EyeOff, Lock, Unlock, ChevronRight, ChevronDown, Trash2, Globe, X, Plus, Loader2, Highlighter, Pen, Brush, PanelsTopLeft, Save,
 } from 'lucide-react';
 import { useEditor, type LeftTab } from '../store/editor';
 import { useApp } from '../store/app';
@@ -15,7 +15,10 @@ import { ColorInput, Swatch } from '../ui/color';
 import { FontPicker } from './FontPicker';
 import { TEMPLATES, applyTemplate, type Template } from '../lib/templates';
 import { PageThumb } from '../render/PageView';
-import { elementLabel, imageEl } from '../lib/defaults';
+import { elementLabel, imageEl, placeholderImage, newPage } from '../lib/defaults';
+import { BUILTIN_LAYOUTS, applyLayout, fitElements, layoutCtx, layoutFromPage, type SavedLayout } from '../lib/layouts';
+import { Layouts } from '../api';
+import { MagicWrite } from './ai';
 import type { DesignElement, Upload as UploadT, ShapeKind } from '../lib/types';
 import { TYPE_ICONS } from './Timeline';
 import { fontStack, loadGoogleFont, ensureDesignFonts } from '../lib/fonts';
@@ -23,6 +26,7 @@ import { safeSvg } from '../lib/html';
 
 export const RAIL: { id: LeftTab; label: string; icon: React.ReactNode }[] = [
   { id: 'templates', label: 'Templates', icon: <LayoutTemplate size={20} /> },
+  { id: 'layouts', label: 'Layouts', icon: <PanelsTopLeft size={20} /> },
   { id: 'elements', label: 'Elements', icon: <Shapes size={20} /> },
   { id: 'text', label: 'Text', icon: <Type size={20} /> },
   { id: 'photos', label: 'Photos', icon: <ImageIcon size={20} /> },
@@ -62,6 +66,7 @@ export function LeftPanel() {
         <h4>{title}<button className="ibtn sm" onClick={() => useEditor.setState({ leftTab: null })}><X size={15} /></button></h4>
       </div>
       {tab === 'templates' && <TemplatesPanel />}
+      {tab === 'layouts' && <LayoutsPanel />}
       {tab === 'elements' && <ElementsPanel />}
       {tab === 'text' && <TextPanel />}
       {tab === 'photos' && <PhotosPanel />}
@@ -128,6 +133,83 @@ function TemplateCard({ t }: { t: Template }) {
     <div className="tpl-card" onClick={() => applyTemplate(t)} title={`${t.name} · ${t.width}×${t.height}`}>
       <PageThumb design={built} page={built.pages[0]} width={148} time={999999} />
       <div className="meta"><span>{t.name}</span><span className="muted">{built.pages.length > 1 ? `${built.pages.length}p` : ''}</span></div>
+    </div>
+  );
+}
+
+// ─────────── layouts ───────────
+function LayoutsPanel() {
+  const design = useEditor((s) => s.design);
+  const page = useEditor((s) => s.page());
+  const user = useApp((s) => s.user);
+  const brand = useApp((s) => s.brand);
+  const [saved, setSaved] = useState<SavedLayout[] | null>(null);
+  const W = design.width;
+  const H = design.height;
+  const ctx = useMemo(() => layoutCtx(W, H, page.background, brand), [W, H, page.background, brand]);
+  const builtins = useMemo(() => BUILTIN_LAYOUTS.map((l) => ({ ...l, els: l.build(ctx) })), [ctx]);
+  const refresh = () => { if (user) Layouts.list().then((r) => setSaved(r.layouts)).catch(() => setSaved([])); };
+  useEffect(refresh, [user]);
+  const st = useEditor.getState();
+  const applyHere = (els: DesignElement[], anims: SavedLayout['page']['animations'] = [], bg?: SavedLayout['page']['background']) => {
+    const cur = st.page();
+    const next = applyLayout(cur, els, anims, bg);
+    st.commit((d) => {
+      const i = d.pages.findIndex((p) => p.id === cur.id);
+      if (i >= 0) d.pages[i] = next as never;
+    });
+    st.select([]);
+  };
+  const addNew = (els: DesignElement[], anims: SavedLayout['page']['animations'] = [], bg?: SavedLayout['page']['background']) => {
+    st.addPage(st.pageId, applyLayout(newPage({ background: bg ?? st.page().background }), els, anims, bg));
+  };
+  const customEls = (l: SavedLayout) => fitElements(l.page.elements, l.width, l.height, W, H);
+  const saveCurrent = async () => {
+    const name = prompt('Name this layout', page.name || 'My layout');
+    if (!name) return;
+    try {
+      await Layouts.create(name, W, H, layoutFromPage(st.page()));
+      toast('Layout saved to your account');
+      refresh();
+    } catch (e) {
+      toast((e as Error).message, 'error');
+    }
+  };
+  const thumb = (els: DesignElement[], bg = page.background) => (
+    <PageThumb design={design} page={{ ...newPage(), background: bg, elements: els }} width={148} time={999999} />
+  );
+  return (
+    <div className="leftpanel-body">
+      <div className="small muted" style={{ marginBottom: 8 }}>Click to apply to this page — your text and images move into the new places. Use + to add a new page with the layout.</div>
+      {user && <button className="btn block" style={{ marginBottom: 6 }} onClick={saveCurrent}><Save size={14} /> Save this page as a layout</button>}
+      {saved && saved.length > 0 && (
+        <>
+          <div className="section-title">Your layouts</div>
+          <div className="asset-grid two">
+            {saved.map((l) => (
+              <div key={l.id} className="tpl-card" style={{ position: 'relative' }} onClick={() => applyHere(customEls(l), l.page.animations, l.page.background)} title={l.name}>
+                {thumb(customEls(l), l.page.background)}
+                <div className="meta"><span>{l.name}</span></div>
+                <div className="row" style={{ position: 'absolute', top: 4, right: 4, gap: 2 }}>
+                  <button className="ibtn sm" style={{ background: 'var(--panel)' }} title="Add as new page" onClick={(e) => { e.stopPropagation(); addNew(customEls(l), l.page.animations, l.page.background); }}><Plus size={13} /></button>
+                  <button className="ibtn sm" style={{ background: 'var(--panel)' }} title="Delete layout" onClick={(e) => { e.stopPropagation(); if (confirm(`Delete layout “${l.name}”?`)) Layouts.remove(l.id).then(refresh); }}><Trash2 size={13} /></button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+      <div className="section-title">Layouts</div>
+      <div className="asset-grid two">
+        {builtins.map((l) => (
+          <div key={l.id} className="tpl-card" style={{ position: 'relative' }} onClick={() => applyHere(l.els)} title={l.name}>
+            {thumb(l.els)}
+            <div className="meta"><span>{l.name}</span></div>
+            <button className="ibtn sm" style={{ position: 'absolute', top: 4, right: 4, background: 'var(--panel)' }} title="Add as new page" onClick={(e) => { e.stopPropagation(); addNew(l.els); }}><Plus size={13} /></button>
+          </div>
+        ))}
+      </div>
+      <div className="small muted" style={{ marginTop: 10 }}>Tip: in the Design tab, set an element's “Layout slot” (title, body, image…) before saving your own layout.</div>
     </div>
   );
 }
@@ -246,9 +328,7 @@ function ElementsPanel() {
   );
 }
 
-export function placeholderImage() {
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="800" height="800" viewBox="0 0 800 800"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ede9fe"/><stop offset="1" stop-color="#fce7f3"/></linearGradient></defs><rect width="800" height="800" fill="url(#g)"/><path d="M250 520l110-140 80 100 60-70 110 110z" fill="#c4b5fd"/><circle cx="520" cy="300" r="46" fill="#f9a8d4"/></svg>')}`;
-}
+export { placeholderImage };
 
 function ChartGlyph({ type }: { type: string }) {
   const c = 'var(--accent)';
@@ -327,6 +407,7 @@ function TextPanel() {
   useEffect(() => { COMBOS.forEach((c) => c.items.forEach((i) => loadGoogleFont(String(i.style.fontFamily)))); ['Poppins', 'Anton', 'Playfair Display', 'Pacifico', 'Monoton', 'DM Serif Display', 'Bungee Shade', 'Unbounded', 'Dancing Script', 'Press Start 2P'].forEach(loadGoogleFont); }, []);
   return (
     <div className="leftpanel-body">
+      <MagicWrite />
       <button className="btn primary block" style={{ marginBottom: 10 }} onClick={() => insertAsset({ kind: 'text', text: 'Your text here', style: { fontSize: 56 } })}><Type size={15} /> Add a text box</button>
       {TEXT_PRESETS.map((p) => (
         <div key={p.label} className="text-preset" draggable onDragStart={(e) => dragAsset(e, { kind: 'text', text: p.text, style: p.style, width: p.width })} onClick={() => insertAsset({ kind: 'text', text: p.text, style: p.style, width: p.width })}>

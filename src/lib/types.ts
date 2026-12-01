@@ -112,7 +112,11 @@ interface BaseElement {
   interactions?: Interaction[];
   hover?: HoverEffect;
   morphKey?: string; // elements with the same key on consecutive pages morph into each other
+  placeholder?: PlaceholderRole; // layout slot this element fills
+  layoutDeco?: boolean; // decoration added by a layout (replaced when another layout is applied)
 }
+
+export type PlaceholderRole = 'title' | 'subtitle' | 'body' | 'image' | 'caption' | 'number';
 
 export type ShapeKind =
   | 'rect' | 'roundRect' | 'ellipse' | 'triangle' | 'rightTriangle' | 'diamond' | 'pentagon' | 'hexagon'

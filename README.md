@@ -47,6 +47,7 @@ docker run -p 8787:8787 -v presentationer-data:/app/data presentationer
 | `TRUST_PROXY` | on         | Set to `0` if you are *not* behind a reverse proxy / load balancer.     |
 
 | `SUPABASE_URL`, `SUPABASE_KEY`, `PERSIST_SECRET` | unset | Optional durable backup for hosts whose disk is wiped on restart (see below). |
+| `APP_SECRET`  | generated  | Secret for encrypting users' Anthropic API keys. Set a long random value in production. |
 | `KEEP_ALIVE`  | on         | On Render the server pings itself every 10 min so free instances never sleep. Set `0` to disable. |
 
 Serve it over HTTPS in production.
@@ -99,6 +100,24 @@ The database is snapshotted a few seconds after each change and on shutdown, and
 - **Element timing**: make elements appear and disappear at exact times.
 - **Magic animate**: animate a whole page in one click using 12 styles.
 - **18 page transitions**, including Morph (smart-animates elements that match between pages), 3D cube and flip, iris, push, stack and glitch.
+
+### Layouts
+- 15 built-in PowerPoint-style layouts: title, title & content, two columns, comparison, section header, image left/right, full image, quote, big number, three points, agenda, team, closing and blank. They adapt to portrait designs and pick up your page colours and brand fonts.
+- Applying a layout **moves your existing text and images into its placeholders** instead of deleting them. Content the layout has no slot for stays where it is.
+- **Custom layouts**: mark elements as layout slots (title, subtitle, body, image, caption, number), then use "Save this page as a layout". Saved layouts belong to your account, work in every design, and keep their animations. A layout saved at one size is scaled to fit any other.
+
+### Claude AI (bring your own key)
+- Connect an Anthropic API key (from platform.claude.com) in **AI settings**. The key is verified with a free Models API call and stored AES-256-GCM encrypted.
+- **Magic write**: headings, paragraphs, bullet points, captions, quotes, button text, or a whole slide (title and bullets placed into a layout).
+- **Rewrite**: shorter, longer, formal, casual, fun, simpler or persuasive, or continue writing. **Translate** into 14 languages.
+- **Spelling & grammar**: check a single element, the current page or every page, then review the changes before applying them.
+- **Low credit use**:
+  - Claude Haiku 5.5 is the default model, with low effort and extended thinking off.
+  - Only plain text is sent, and a whole page is proofread in one request.
+  - Identical requests are cached for 24 hours.
+  - A monthly budget (default $1) stops AI use when it's reached, and usage and estimated cost are shown in the settings.
+  - Sonnet 5.5 and Opus 5.5 can be selected for higher quality.
+- **Image upscaling** (2× / 4×, up to 4096 px) runs on your device: free, no credits. Claude reads images but doesn't generate them, so upscaling is done locally.
 
 ### Interactivity
 - Links to websites or to other pages, hover effects (grow, lift, glow, tilt and others), and interactions: on click, double-click, hover or hover-end, go to a page, open a URL, show/hide/toggle elements, play an animation, or play/pause a video. You can build quizzes, menus and clickable prototypes with these.

@@ -328,3 +328,9 @@ export const DESIGN_PRESETS: { id: string; label: string; group: string; width: 
   { id: 'banner', label: 'Web banner', group: 'Branding', width: 1200, height: 400, kind: 'web' },
   { id: 'wallpaper', label: 'Desktop wallpaper', group: 'Branding', width: 2560, height: 1440, kind: 'web' },
 ];
+
+/** Soft illustrated placeholder used for empty image frames and layout image slots. */
+export function placeholderImage() {
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="800" height="800" viewBox="0 0 800 800"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ede9fe"/><stop offset="1" stop-color="#fce7f3"/></linearGradient></defs><rect width="800" height="800" fill="url(#g)"/><path d="M250 520l110-140 80 100 60-70 110 110z" fill="#c4b5fd"/><circle cx="520" cy="300" r="46" fill="#f9a8d4"/></svg>')}`;
+}
+

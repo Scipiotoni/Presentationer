@@ -10,7 +10,7 @@ import { makePathPreset, type PresetItem, type PageStyle } from '../lib/animatio
 import { uid, clamp } from '../lib/util';
 
 export type SaveState = 'saved' | 'saving' | 'unsaved' | 'error' | 'offline';
-export type LeftTab = 'templates' | 'elements' | 'text' | 'photos' | 'icons' | 'illustrations' | 'backgrounds' | 'uploads' | 'brand' | 'layers' | 'draw' | 'charts';
+export type LeftTab = 'templates' | 'layouts' | 'elements' | 'text' | 'photos' | 'icons' | 'illustrations' | 'backgrounds' | 'uploads' | 'brand' | 'layers' | 'draw' | 'charts';
 export type Tool = 'select' | 'draw' | 'motionPath' | 'hand';
 
 const HISTORY_LIMIT = 200;

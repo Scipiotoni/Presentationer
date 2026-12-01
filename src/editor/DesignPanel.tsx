@@ -7,7 +7,7 @@ import {
   AlignHorizontalSpaceAround, AlignVerticalSpaceAround, Eye, EyeOff, Link2,
 } from 'lucide-react';
 import { useEditor } from '../store/editor';
-import type { DesignElement, TextStyle, ShapeKind, MaskKind, LineCap, ChartElement, Filters } from '../lib/types';
+import type { DesignElement, TextStyle, ShapeKind, MaskKind, LineCap, ChartElement, Filters, PlaceholderRole } from '../lib/types';
 import { NumberField, RangeField, Seg, Toggle, Field, Popover } from '../ui/ui';
 import { ColorInput, FillInput } from '../ui/color';
 import { FontPicker } from './FontPicker';
@@ -16,6 +16,8 @@ import { DEFAULT_TEXT_STYLE, ELEMENT_LABELS } from '../lib/defaults';
 import { applyKeyframes } from '../lib/animation/engine';
 import { execOnSelection } from './TextEditor';
 import { pieColors } from '../render/content';
+import { AITextTools, UpscaleTools } from './ai';
+import { layoutRoleLabel } from '../lib/layouts';
 
 const BLEND_MODES = ['normal', 'multiply', 'screen', 'overlay', 'darken', 'lighten', 'color-dodge', 'color-burn', 'hard-light', 'soft-light', 'difference', 'exclusion', 'hue', 'saturation', 'color', 'luminosity'];
 
@@ -79,7 +81,15 @@ export function DesignPanel() {
         }
       >
         {!multi && (
-          <input className="input" placeholder="Layer name (used for Morph matching)" value={first.name ?? ''} onChange={(e) => upd((x) => { x.name = e.target.value || undefined; }, 'name')} onKeyDown={(e) => e.stopPropagation()} style={{ marginBottom: 8 }} />
+          <>
+            <input className="input" placeholder="Layer name (used for Morph matching)" value={first.name ?? ''} onChange={(e) => upd((x) => { x.name = e.target.value || undefined; }, 'name')} onKeyDown={(e) => e.stopPropagation()} style={{ marginBottom: 6 }} />
+            <Field label="Layout slot">
+              <select className="select" value={first.placeholder ?? ''} onChange={(e) => upd((x) => { x.placeholder = (e.target.value || undefined) as PlaceholderRole | undefined; x.layoutDeco = undefined; })}>
+                <option value="">None</option>
+                {(['title', 'subtitle', 'body', 'image', 'caption', 'number'] as PlaceholderRole[]).map((r) => <option key={r} value={r}>{layoutRoleLabel(r)}</option>)}
+              </select>
+            </Field>
+          </>
         )}
         <div className="row" style={{ gap: 2, marginBottom: 8 }}>
           <button className="ibtn" title="Align left" onClick={() => st.align('left')}><AlignStartVertical size={16} /></button>
@@ -218,7 +228,8 @@ function TextSection({ els }: { els: DesignElement[] }) {
         <div className="spacer" />
         <button className="btn sm" onClick={(e) => setFx(e.currentTarget)}>Effects…</button>
       </div>
-      <div className="grid2">
+      <AITextTools els={els} />
+      <div className="grid2" style={{ marginTop: 6 }}>
         <NumberField label="Line" value={style.lineHeight} step={0.05} precision={2} min={0.5} max={4} onChange={(lineHeight) => setStyle({ lineHeight }, 'lh')} {...g} />
         <NumberField label="Spacing" value={style.letterSpacing} min={-50} max={200} onChange={(letterSpacing) => setStyle({ letterSpacing }, 'ls')} {...g} />
       </div>
@@ -370,6 +381,7 @@ function MediaSection({ el }: { el: Extract<DesignElement, { type: 'image' | 'vi
           </Field>
         )}
         {el.type === 'image' && el.credit && <div className="small muted" style={{ marginTop: 4 }}>Credit: {el.credit}</div>}
+        {el.type === 'image' && <UpscaleTools el={el} />}
       </Sect>
       {el.type === 'video' && (
         <Sect title="Playback">

@@ -267,3 +267,33 @@ export async function searchOnlineIcons(q: string, limit = 64): Promise<IconItem
     return [];
   }
 }
+
+// ─────────── layouts ───────────
+import type { SavedLayout } from './lib/layouts';
+export const Layouts = {
+  list: () => api<{ layouts: SavedLayout[] }>('/layouts'),
+  create: (name: string, width: number, height: number, page: SavedLayout['page']) => api<{ layout: SavedLayout }>('/layouts', { body: { name, width, height, page } }),
+  rename: (id: string, name: string) => api<{ layout: SavedLayout }>(`/layouts/${id}`, { method: 'PATCH', body: { name } }),
+  remove: (id: string) => api(`/layouts/${id}`, { method: 'DELETE' }),
+};
+
+// ─────────── Claude AI ───────────
+export interface AIStatus {
+  connected: boolean;
+  keyHint: string | null;
+  tier: 'economy' | 'balanced' | 'best';
+  tiers: Record<string, { label: string; input: number; output: number }>;
+  monthlyCapUsd: number;
+  usage: { month: string; requests: number; inputTokens: number; outputTokens: number; costUsd: number };
+}
+export const AI = {
+  status: () => api<AIStatus>('/ai/status'),
+  connect: (apiKey: string) => api<AIStatus>('/ai/key', { body: { apiKey } }),
+  disconnect: () => api<AIStatus>('/ai/key', { method: 'DELETE' }),
+  settings: (patch: { tier?: string; monthlyCapUsd?: number }) => api<AIStatus>('/ai/settings', { method: 'PATCH', body: patch }),
+  write: (body: { prompt: string; kind: string; tone?: string; context?: string }) =>
+    api<{ text?: string; title?: string; bullets?: string[]; cached: boolean }>('/ai/write', { body }),
+  rewrite: (text: string, mode: string, language?: string) => api<{ text: string; cached: boolean }>('/ai/rewrite', { body: { text, mode, language } }),
+  proofread: (items: { id: string; text: string }[]) =>
+    api<{ fixes: { id: string; before: string; text: string }[]; cached: boolean }>('/ai/proofread', { body: { items } }),
+};
