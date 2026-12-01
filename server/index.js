@@ -80,9 +80,20 @@ const server = app.listen(PORT, () => {
 });
 
 // Keep free-tier hosts awake so the app always opens instantly (Render sets RENDER_EXTERNAL_URL).
+// KEEP_ALIVE_HOURS (e.g. "8-24" in KEEP_ALIVE_TZ) limits this to waking hours, which saves
+// free-plan instance hours that are shared by all free services in a Render workspace.
 const PUBLIC_URL = process.env.KEEP_ALIVE_URL || process.env.RENDER_EXTERNAL_URL;
+function keepAwakeNow() {
+  const win = /^(\d{1,2})-(\d{1,2})$/.exec(process.env.KEEP_ALIVE_HOURS || '');
+  if (!win) return true;
+  const [from, to] = [Number(win[1]), Number(win[2])];
+  const hour = Number(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hourCycle: 'h23', timeZone: process.env.KEEP_ALIVE_TZ || 'UTC' }).format(new Date()));
+  return from <= to ? hour >= from && hour < to : hour >= from || hour < to;
+}
 if (PUBLIC_URL && process.env.KEEP_ALIVE !== '0') {
-  setInterval(() => fetch(`${PUBLIC_URL.replace(/\/$/, '')}/api/health`).catch(() => undefined), 10 * 60e3).unref();
+  setInterval(() => {
+    if (keepAwakeNow()) fetch(`${PUBLIC_URL.replace(/\/$/, '')}/api/health`).catch(() => undefined);
+  }, 10 * 60e3).unref();
 }
 if (persist.enabled) {
   persist.ping();

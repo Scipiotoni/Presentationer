@@ -1,5 +1,6 @@
 # Render Blueprint (free plan).
-# - The server pings itself every 10 minutes so the free instance never sleeps.
+# - The server pings itself every 10 minutes so the free instance does not sleep
+#   (during KEEP_ALIVE_HOURS).
 # - The free plan's disk is wiped on restart, so set SUPABASE_URL, SUPABASE_KEY and
 #   PERSIST_SECRET on the service to back up the database and uploads to Supabase
 #   (see README → "Free hosting").
@@ -19,3 +20,9 @@ services:
         value: "22"
       - key: NODE_ENV
         value: production
+      # Stay awake 08:00-24:00 Madrid time (~500 h/month of the 750 free hours shared by
+      # every free service in the workspace). Remove to stay awake 24/7.
+      - key: KEEP_ALIVE_HOURS
+        value: "8-24"
+      - key: KEEP_ALIVE_TZ
+        value: Europe/Madrid
