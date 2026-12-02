@@ -183,7 +183,7 @@ export function insertAsset(a: Asset, opts: { at?: { x: number; y: number }; dro
 }
 
 /** Copies a remote image into the user's uploads so the design keeps working and exports cleanly. */
-async function persistRemote(elId: string, url: string) {
+export async function persistRemote(elId: string, url: string) {
   if (!/^https?:/.test(url)) return;
   const st = useEditor.getState();
   try {

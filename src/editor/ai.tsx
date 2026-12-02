@@ -398,6 +398,7 @@ export function AIMenu() {
   if (!user) return null;
   return (
     <MenuButton className="btn" title="Claude AI tools" items={[
+      { label: 'AI assistant: create or edit the design', icon: <Sparkles size={15} />, onClick: () => useEditor.setState({ leftTab: 'assistant' }) },
       { label: 'Magic write', icon: <Wand2 size={15} />, onClick: () => useEditor.setState({ leftTab: 'text' }) },
       { label: 'Check spelling — this page', icon: <SpellCheck size={15} />, onClick: async () => { if (await needAI()) useAI.setState({ proofread: 'page' }); } },
       { label: 'Check spelling — all pages', icon: <SpellCheck size={15} />, onClick: async () => { if (await needAI()) useAI.setState({ proofread: 'all' }); } },

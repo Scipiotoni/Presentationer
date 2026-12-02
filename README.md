@@ -128,6 +128,16 @@ The database is snapshotted a few seconds after each change and on shutdown, and
 - **Custom layouts**: mark elements as layout slots (title, subtitle, body, image, caption, number), then use "Save this page as a layout". Saved layouts belong to your account, work in every design, and keep their animations. A layout saved at one size is scaled to fit any other.
 
 ### Claude AI (bring your own key)
+- **AI design assistant**: in the **AI** tab, or with **Create with AI** on the dashboard, describe what you want and Claude builds it on the canvas while you watch.
+  - **Create a whole presentation**: Claude writes the content and picks a layout for each slide. It adds stock photos, a theme (colours and fonts), speaker notes, animations and transitions.
+  - **Edit what you have**: rewrite or shorten text, restyle (themes, fonts, colours), move or resize things, add or delete elements and pages, change layouts or backgrounds, add animations, translate, or fix spelling.
+  - **How it works**:
+    - Each request includes the current design as text (pages, element ids, positions, text, styles).
+    - Claude works through 7 tools: `create_slides`, `edit_elements`, `add_elements`, `edit_pages`, `animate`, `set_theme` and `get_design`.
+    - The browser runs each tool call on the live design. The server makes one Claude call per step, so the API key stays on the server.
+    - A whole answer is one undo step.
+  - Uses the tier chosen in the panel. Economy (Haiku 5.5) costs well under a cent for a typical deck, and Balanced and Best give stronger writing and design choices.
+  - The system prompt, tools and conversation are prompt-cached, and the monthly budget cap applies.
 - Connect an Anthropic API key (from platform.claude.com) in **AI settings**. The key is verified with a free Models API call and stored AES-256-GCM encrypted.
 - **Magic write**: headings, paragraphs, bullet points, captions, quotes, button text, or a whole slide (title and bullets placed into a layout).
 - **Rewrite**: shorter, longer, formal, casual, fun, simpler or persuasive, or continue writing. **Translate** into 14 languages.

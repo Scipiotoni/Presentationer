@@ -28,6 +28,7 @@ export function Dashboard() {
   const [designs, setDesigns] = useState<DesignSummary[] | null>(null);
   const [folders, setFolders] = useState<{ id: string; name: string }[]>([]);
   const [custom, setCustom] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
   const [settings, setSettings] = useState(false);
   const [cw, setCw] = useState(1920);
   const [ch, setCh] = useState(1080);
@@ -74,6 +75,7 @@ export function Dashboard() {
           { sep: true },
           { label: 'Custom size…', onClick: () => setCustom(true) },
         ]}><Plus size={16} /> Create a design</MenuButton>
+        <button className="btn block" style={{ marginTop: 6 }} onClick={() => setAiOpen(true)}><Sparkles size={15} /> Create with AI</button>
         <div style={{ height: 12 }} />
         {navItem('all', <Home size={17} />, 'Your designs')}
         {navItem('templates', <LayoutTemplate size={17} />, 'Templates')}
@@ -154,6 +156,18 @@ export function Dashboard() {
           </>
         )}
       </main>
+      {aiOpen && <CreateWithAI onClose={() => setAiOpen(false)} onCreate={async (prompt, presetId) => {
+        const p = DESIGN_PRESETS.find((x) => x.id === presetId) ?? DESIGN_PRESETS[0];
+        const title = prompt.replace(/\s+/g, ' ').trim().slice(0, 60) || 'AI design';
+        try {
+          const { design } = await Designs.create(title, newDesign(p.width, p.height), p.kind);
+          // The editor's AI assistant picks this up and builds the design.
+          sessionStorage.setItem('vela-ai-prompt', p.kind === 'presentation' ? `Create a presentation: ${prompt}` : `Create a ${p.label} design: ${prompt}`);
+          nav(`/design/${design.id}?ai=1`);
+        } catch (e) {
+          toast((e as Error).message, 'error');
+        }
+      }} />}
       {custom && (
         <Modal title="Custom size" onClose={() => setCustom(false)} footer={<><button className="btn" onClick={() => setCustom(false)}>Cancel</button><button className="btn primary" onClick={() => create(cw, ch)}>Create design</button></>}>
           <div className="grid2">
@@ -258,6 +272,38 @@ function AccountDialog({ onClose }: { onClose: () => void }) {
       <div className="label">Change password</div>
       <Field label="Current"><input className="input" type="password" value={cur} onChange={(e) => setCur(e.target.value)} /></Field>
       <Field label="New"><input className="input" type="password" value={pw} onChange={(e) => setPw(e.target.value)} placeholder="8+ characters" /></Field>
+    </Modal>
+  );
+}
+
+function CreateWithAI({ onClose, onCreate }: { onClose: () => void; onCreate: (prompt: string, presetId: string) => void }) {
+  const [prompt, setPrompt] = useState('');
+  const [preset, setPreset] = useState('pres169');
+  const [busy, setBusy] = useState(false);
+  const go = async () => {
+    if (!prompt.trim() || busy) return;
+    setBusy(true);
+    await onCreate(prompt.trim(), preset);
+    setBusy(false);
+  };
+  return (
+    <Modal title="Create with AI" icon={<Sparkles size={18} />} onClose={onClose} footer={
+      <>
+        <button className="btn" onClick={onClose}>Cancel</button>
+        <button className="btn primary" disabled={!prompt.trim() || busy} onClick={go}>{busy ? <Spinner size={14} /> : <Sparkles size={14} />} Create</button>
+      </>
+    }>
+      <div className="small muted" style={{ marginBottom: 10, lineHeight: 1.45 }}>
+        Describe what you need. Claude writes the content and builds the slides with layouts, photos, a theme and animations, then you can keep editing (by hand or by asking). Uses your connected Claude account.
+      </div>
+      <textarea className="input" rows={4} autoFocus style={{ width: '100%' }} value={prompt} onChange={(e) => setPrompt(e.target.value)}
+        placeholder="e.g. A 7-slide pitch deck for a coffee subscription startup, friendly tone, warm colours"
+        onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) go(); }} />
+      <Field label="Format">
+        <select className="select" value={preset} onChange={(e) => setPreset(e.target.value)}>
+          {DESIGN_PRESETS.slice(0, 12).map((p) => <option key={p.id} value={p.id}>{p.label} ({p.width}×{p.height})</option>)}
+        </select>
+      </Field>
     </Modal>
   );
 }

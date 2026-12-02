@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  LayoutTemplate, Shapes, Type, Image as ImageIcon, Smile, Sticker, Wallpaper, Upload, Briefcase, Layers, PenTool, Search,
+  Sparkles, LayoutTemplate, Shapes, Type, Image as ImageIcon, Smile, Sticker, Wallpaper, Upload, Briefcase, Layers, PenTool, Search,
   Eye, EyeOff, Lock, Unlock, ChevronRight, ChevronDown, Trash2, Globe, X, Plus, Loader2, Highlighter, Pen, Brush, PanelsTopLeft, Save,
 } from 'lucide-react';
 import { useEditor, type LeftTab } from '../store/editor';
@@ -23,10 +23,12 @@ import type { DesignElement, Upload as UploadT, ShapeKind, LineCap } from '../li
 import { CapPreview } from '../render/content';
 import { TYPE_ICONS } from './Timeline';
 import { BUTTON_STYLES, BUTTON_ACTIONS, ButtonTile, addButton } from './buttons';
+import { AssistantPanel } from './AssistantPanel';
 import { fontStack, loadGoogleFont, ensureDesignFonts } from '../lib/fonts';
 import { safeSvg } from '../lib/html';
 
 export const RAIL: { id: LeftTab; label: string; icon: React.ReactNode }[] = [
+  { id: 'assistant', label: 'AI', icon: <Sparkles size={20} /> },
   { id: 'templates', label: 'Templates', icon: <LayoutTemplate size={20} /> },
   { id: 'layouts', label: 'Layouts', icon: <PanelsTopLeft size={20} /> },
   { id: 'elements', label: 'Elements', icon: <Shapes size={20} /> },
@@ -134,6 +136,7 @@ export function LeftPanel() {
       {tab === 'brand' && <BrandPanel />}
       {tab === 'draw' && <DrawPanel />}
       {tab === 'embeds' && <EmbedPanel />}
+      {tab === 'assistant' && <AssistantPanel />}
       {tab === 'layers' && <LayersPanel />}
     </aside>
   );

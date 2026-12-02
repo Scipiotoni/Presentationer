@@ -329,3 +329,288 @@ aiRouter.post('/proofread', h(async (req, res) => {
     .map((f) => ({ id: clean[f.n].id, before: clean[f.n].text, text: f.text }));
   res.json({ fixes, cached });
 }));
+
+// ─────────── design assistant (Claude builds and edits the design) ───────────
+// The browser runs the loop: it sends the conversation here, this route makes one Messages API
+// call with the editing tools, and the browser carries out the tool calls on the live design and
+// sends the results back. The API key never leaves the server.
+const LAYOUTS = ['title', 'titleContent', 'twoContent', 'comparison', 'section', 'imageLeft', 'imageRight', 'fullImage', 'quote', 'bigNumber', 'threeColumns', 'agenda', 'team', 'closing', 'blank'];
+const PAGE_STYLES = ['rise', 'fade', 'pan', 'pop', 'blur', 'baseline', 'stomp', 'bounce', 'tumble', 'type', 'neon', 'spring'];
+const TRANSITIONS = ['none', 'fade', 'fadeBlack', 'morph', 'slide', 'push', 'cover', 'reveal', 'wipe', 'split', 'zoom', 'zoomOut', 'iris', 'blur', 'flip', 'cube', 'stack', 'rotate', 'glitch'];
+const hex = (what) => ({ type: 'string', description: `${what} as a hex colour, e.g. #1e293b` });
+
+const AGENT_SYSTEM = `You are the design assistant inside Vela Studio, an editor for presentations, social posts and other designs. You see the user's design as text and change it with tools; the user watches the canvas update while you work.
+
+How to work:
+- Act instead of asking. Make sensible choices and use the tools; ask a question only when a request can't be interpreted at all.
+- Each user message starts with the current state of the design: pages, element ids, positions (pixels from the page's top-left), sizes, text and styles. Use those ids. If you need fresh ids after big changes, call get_design.
+- Batch your work: many slides in one create_slides call, many changes in one edit_elements call.
+- New presentation: call create_slides once with every slide and a theme. Use position "replace_all" when the design is empty (a single blank page) or the user asks for a new presentation, otherwise add slides with "end" or "after_current". Then call animate with a style (unless the user doesn't want animation).
+- Editing: change only what the user asked for and keep everything else (text, layout, colours, positions) as it is.
+- Good slides: titles under 8 words, at most 5 bullet points of under 12 words each, one idea per slide, varied layouts, speaker notes with what to say. Give every layout that has an image an image_query of 2-4 concrete English words.
+- Good themes: a dark background (e.g. #0f172a) with light text, or a light one with a strong accent colour. Font pairs that work: Poppins + Inter, Playfair Display + Source Sans 3, Montserrat + Open Sans, DM Serif Display + DM Sans, Space Grotesk + Inter.
+- Keep everything inside the page and don't let elements overlap by accident.
+- Write in the language the user writes in, unless they ask for another one.
+- If a tool reports an error, fix the input and try again.
+- When you're done, reply with one or two short plain sentences saying what you changed. No markdown.`;
+
+const AGENT_TOOLS = [
+  {
+    name: 'get_design',
+    description: 'Returns the current state of the whole design as text: size, pages, every element with its id, position, size, text and style, plus animations. Call this when you need up-to-date ids or positions after making changes.',
+    input_schema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'create_slides',
+    description: 'Creates new, professionally laid out slides from content. Each slide uses a layout and your text is placed into its title / subtitle / body / image slots; image slots get a free stock photo found with image_query. Use this to build a presentation or to add slides.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        position: { type: 'string', enum: ['replace_all', 'end', 'after_current'], description: 'replace_all: the new slides replace every page; end: add after the last page; after_current: add after the page the user is on.' },
+        theme: {
+          type: 'object',
+          description: 'Look of the new slides. Leave out to match the existing pages.',
+          properties: {
+            background: hex('Page background'),
+            background2: hex('Optional second background colour for a gradient'),
+            accent: hex('Accent colour for highlights and decorations'),
+            heading_font: { type: 'string', description: 'Google Font for titles, e.g. Poppins' },
+            body_font: { type: 'string', description: 'Google Font for body text, e.g. Inter' },
+          },
+          additionalProperties: false,
+        },
+        slides: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              layout: { type: 'string', enum: LAYOUTS, description: 'title: cover. titleContent: title + bullets. twoContent / comparison / threeColumns / team: columns. section: section divider with a number. imageLeft / imageRight / fullImage: photo + text. quote: a quote (body) and its author (caption). bigNumber: a statistic. agenda: numbered list. closing: thank-you slide.' },
+              title: { type: 'string' },
+              subtitle: { type: 'string' },
+              body: { type: 'string', description: 'Main text. For bullet points, one point per line without bullet symbols.' },
+              columns: {
+                type: 'array',
+                description: 'For twoContent, comparison and threeColumns (heading + text per column) and team (heading = name, text = role, image_query = photo).',
+                items: {
+                  type: 'object',
+                  properties: { heading: { type: 'string' }, text: { type: 'string' }, image_query: { type: 'string' } },
+                  required: ['heading'],
+                  additionalProperties: false,
+                },
+              },
+              number: { type: 'string', description: 'For bigNumber (e.g. "87%") and section (e.g. "02").' },
+              caption: { type: 'string', description: 'Quote author, photo caption, or source of a statistic.' },
+              image_query: { type: 'string', description: '2-4 concrete English words describing the photo, e.g. "team meeting office".' },
+              notes: { type: 'string', description: 'Speaker notes.' },
+            },
+            required: ['layout', 'title'],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ['position', 'slides'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'edit_elements',
+    description: 'Changes existing elements by id: text, font, size, colours, alignment, lists, position, size, rotation, opacity, photo, or deletes them. Use this for any edit to what is already on the pages. Only include the fields you want to change.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        edits: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              id: { type: 'string' },
+              delete: { type: 'boolean' },
+              text: { type: 'string', description: 'New text; one line per paragraph or bullet point.' },
+              font: { type: 'string' },
+              font_size: { type: 'number' },
+              bold: { type: 'boolean' },
+              italic: { type: 'boolean' },
+              color: hex('Text colour (or the colour of a line or icon)'),
+              align: { type: 'string', enum: ['left', 'center', 'right', 'justify'] },
+              list: { type: 'string', enum: ['none', 'bullet', 'number'] },
+              fill: hex('Shape fill'),
+              x: { type: 'number' }, y: { type: 'number' }, width: { type: 'number' }, height: { type: 'number' },
+              rotation: { type: 'number', description: 'Degrees' },
+              opacity: { type: 'number', description: '0 to 1' },
+              image_query: { type: 'string', description: 'For images: replace the photo with a stock photo matching these words.' },
+            },
+            required: ['id'],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ['edits'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'add_elements',
+    description: 'Adds text boxes, shapes, photos or lines to one page at exact positions (pixels from the top-left). Use it for content create_slides layouts don\'t cover.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        page: { type: 'integer', description: 'Page number, starting at 1.' },
+        elements: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              type: { type: 'string', enum: ['text', 'shape', 'image', 'line'] },
+              x: { type: 'number' }, y: { type: 'number' },
+              width: { type: 'number', description: 'Width (for lines: length).' },
+              height: { type: 'number' },
+              rotation: { type: 'number' },
+              text: { type: 'string', description: 'Text, or the label inside a shape.' },
+              font: { type: 'string' }, font_size: { type: 'number' }, bold: { type: 'boolean' },
+              color: hex('Text or line colour'),
+              align: { type: 'string', enum: ['left', 'center', 'right'] },
+              list: { type: 'string', enum: ['none', 'bullet', 'number'] },
+              shape: { type: 'string', description: 'For shapes: rect, roundRect, ellipse, triangle, diamond, star, hexagon, arrowRight, chevron, speech, heart, blob1, wave, check, …' },
+              fill: hex('Shape fill'),
+              image_query: { type: 'string', description: 'For images: words describing the stock photo.' },
+              arrow: { type: 'boolean', description: 'For lines: put an arrowhead at the end.' },
+            },
+            required: ['type', 'x', 'y', 'width'],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ['page', 'elements'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'edit_pages',
+    description: 'Page-level changes: delete, duplicate or move pages, set a background (colour, gradient or photo), speaker notes, transition, layout, duration or name. Page numbers refer to the order before this call.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        actions: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              action: { type: 'string', enum: ['delete', 'duplicate', 'move', 'background', 'notes', 'transition', 'layout', 'duration', 'rename'] },
+              page: { type: 'integer', description: 'Page number, starting at 1.' },
+              to: { type: 'integer', description: 'For move: the new position (1 = first).' },
+              color: hex('For background'),
+              color2: hex('For background: second colour of a gradient'),
+              image_query: { type: 'string', description: 'For background: words describing a background photo.' },
+              notes: { type: 'string' },
+              transition: { type: 'string', enum: TRANSITIONS },
+              layout: { type: 'string', enum: LAYOUTS, description: 'Re-arranges the page\'s existing text and images into this layout.' },
+              seconds: { type: 'number', description: 'For duration.' },
+              name: { type: 'string' },
+            },
+            required: ['action', 'page'],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ['actions'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'animate',
+    description: 'Adds animations. A style animates everything on each chosen page in reading order; element effects target single elements by id. Can also set page transitions. Call it after creating slides, or when the user asks for (less) animation.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        pages: { type: 'array', items: { type: 'integer' }, description: 'Page numbers; leave empty for every page.' },
+        remove: { type: 'boolean', description: 'Remove the existing animations on those pages first (alone: just remove).' },
+        style: { type: 'string', enum: PAGE_STYLES },
+        transition: { type: 'string', enum: TRANSITIONS, description: 'Transition into each of those pages.' },
+        elements: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              id: { type: 'string' },
+              kind: { type: 'string', enum: ['entrance', 'emphasis', 'exit', 'motion'] },
+              effect: { type: 'string', description: 'Preset id, e.g. entrance: fade, rise, pan, fly, pop, zoom, bounce, wipe, blur, typewriter, letters, words; emphasis: pulse, shake, wobble, grow, glow, float; exit: fade, sink, zoom, wipe; motion: arc, circle, wave, zigzag.' },
+              start: { type: 'string', enum: ['on_click', 'with_previous', 'after_previous'] },
+              delay_ms: { type: 'number' },
+              duration_ms: { type: 'number' },
+            },
+            required: ['id', 'effect'],
+            additionalProperties: false,
+          },
+        },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'set_theme',
+    description: 'Restyles pages consistently in one go: background, fonts for headings and body text, text colour and accent colour. Use it for requests like "make it dark", "use a blue theme" or "change the fonts".',
+    input_schema: {
+      type: 'object',
+      properties: {
+        pages: { type: 'array', items: { type: 'integer' }, description: 'Page numbers; leave empty for every page.' },
+        background: hex('Background'),
+        background2: hex('Second background colour for a gradient'),
+        text_color: hex('Main text colour'),
+        accent: hex('Accent colour (decorations, numbers, highlights)'),
+        heading_font: { type: 'string' },
+        body_font: { type: 'string' },
+      },
+      additionalProperties: false,
+    },
+  },
+];
+
+/** Thinking depth per tier: medium keeps decks good without spending much. */
+const AGENT_EFFORT = { economy: 'medium', balanced: 'medium', best: 'medium' };
+
+function checkAgentMessages(messages) {
+  if (!Array.isArray(messages) || !messages.length || messages.length > 160) throw bad('Invalid conversation.');
+  if (JSON.stringify(messages).length > 900_000) throw bad('This conversation is too long. Start a new chat.');
+  if (messages[0]?.role !== 'user') throw bad('Invalid conversation.');
+  for (const m of messages) {
+    if (!m || (m.role !== 'user' && m.role !== 'assistant')) throw bad('Invalid conversation.');
+    if (typeof m.content !== 'string' && !Array.isArray(m.content)) throw bad('Invalid conversation.');
+  }
+}
+
+aiRouter.post('/agent', h(async (req, res) => {
+  const messages = req.body?.messages;
+  checkAgentMessages(messages);
+  const s = settings(req.user.id);
+  if (!s.key_enc) throw new HttpError(400, 'Connect your Claude account in AI settings first.');
+  if (s.cost_micro_usd >= s.monthly_cap_cents * 1e4) {
+    throw new HttpError(402, `You reached your monthly AI budget ($${(s.monthly_cap_cents / 100).toFixed(2)}). Raise it in AI settings.`);
+  }
+  if (!rateLimit('aiagent:' + req.user.id, 40, 60e3)) throw new HttpError(429, 'Too many AI steps. Wait a minute.');
+  const tier = TIERS[s.tier] ? s.tier : 'economy';
+  const client = clientFor(req.user.id, s.key_enc);
+  const params = {
+    model: TIERS[tier].model,
+    max_tokens: 16000,
+    // Stable system prompt and tools first, so every step reads them (and the conversation so far) from cache.
+    system: [{ type: 'text', text: AGENT_SYSTEM, cache_control: { type: 'ephemeral' } }],
+    tools: AGENT_TOOLS,
+    messages,
+    cache_control: { type: 'ephemeral' },
+    output_config: { effort: AGENT_EFFORT[tier] },
+    // Sonnet / Opus: if a safety classifier declines, the API retries on a fallback model.
+    ...(tier === 'economy' ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }),
+  };
+  let response;
+  try {
+    response = await client.beta.messages.create(params, { timeout: 300_000 });
+  } catch (e) {
+    throw friendlyError(e);
+  }
+  recordUsage(req.user.id, tier, response.usage);
+  if (response.stop_reason === 'refusal') throw new HttpError(422, 'Claude declined this request.');
+  const t = TIERS[tier];
+  const u = response.usage;
+  const costUsd = ((u.input_tokens || 0) * t.input + (u.cache_creation_input_tokens || 0) * t.input * 1.25 + (u.cache_read_input_tokens || 0) * t.input * 0.1 + (u.output_tokens || 0) * t.output) / 1e6;
+  res.json({ content: response.content, stop_reason: response.stop_reason, model: response.model, costUsd });
+}));

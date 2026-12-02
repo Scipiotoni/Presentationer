@@ -1,3 +1,4 @@
+import type Anthropic from '@anthropic-ai/sdk';
 import type { Comment, Design, DesignSummary, Presence, ShareLink, Upload, User } from './lib/types';
 
 export class ApiError extends Error {
@@ -16,8 +17,8 @@ function headers(extra: Record<string, string> = {}) {
   return h;
 }
 
-export async function api<T = unknown>(path: string, opts: { method?: string; body?: unknown; raw?: BodyInit; headers?: Record<string, string> } = {}): Promise<T> {
-  const init: RequestInit = { method: opts.method || (opts.body !== undefined || opts.raw ? 'POST' : 'GET'), credentials: 'same-origin' };
+export async function api<T = unknown>(path: string, opts: { method?: string; body?: unknown; raw?: BodyInit; headers?: Record<string, string>; signal?: AbortSignal } = {}): Promise<T> {
+  const init: RequestInit = { method: opts.method || (opts.body !== undefined || opts.raw ? 'POST' : 'GET'), credentials: 'same-origin', signal: opts.signal };
   if (opts.raw !== undefined) {
     init.body = opts.raw;
     init.headers = headers(opts.headers);
@@ -28,7 +29,8 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
   let res: Response;
   try {
     res = await fetch('/api' + path, init);
-  } catch {
+  } catch (e) {
+    if ((e as Error)?.name === 'AbortError') throw e;
     throw new ApiError(0, 'Cannot reach the server. Check your connection.');
   }
   const text = await res.text();
@@ -296,6 +298,9 @@ export const AI = {
   rewrite: (text: string, mode: string, language?: string) => api<{ text: string; cached: boolean }>('/ai/rewrite', { body: { text, mode, language } }),
   proofread: (items: { id: string; text: string }[]) =>
     api<{ fixes: { id: string; before: string; text: string }[]; cached: boolean }>('/ai/proofread', { body: { items } }),
+  /** One step of the design assistant: Claude's next message (text and tool calls). */
+  agent: (messages: Anthropic.Beta.BetaMessageParam[], signal?: AbortSignal) =>
+    api<{ content: Anthropic.Beta.BetaContentBlock[]; stop_reason: string | null; model: string; costUsd: number }>('/ai/agent', { body: { messages }, signal }),
 };
 
 export interface LinkInfo { finalUrl: string; embeddable: boolean | null; title: string | null; description: string | null; image: string | null; siteName: string | null }

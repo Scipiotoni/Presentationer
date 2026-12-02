@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Undo2, Redo2, Play, Share2, Download, Cloud, CloudOff, Loader2, Check, Menu as MenuIcon, Plus, Copy, Trash2, EyeOff, Eye,
@@ -227,6 +227,13 @@ export function Editor() {
   const [present, setPresent] = useState<null | { start: number; autoplay: boolean }>(null);
   usePlayback();
   useAutosave();
+  // Opened from "Create with AI": show the assistant, which starts building.
+  useEffect(() => {
+    if (new URLSearchParams(location.search).get('ai')) {
+      useEditor.setState({ leftTab: 'assistant' });
+      history.replaceState(null, '', location.pathname);
+    }
+  }, []);
   useRealtime(designId);
 
   const onPresent = useCallback((opts: { fromStart?: boolean; autoplay?: boolean } = {}) => {
