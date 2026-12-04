@@ -111,15 +111,29 @@ function clientFor(userId, keyEnc) {
   return client;
 }
 
+const NO_CREDIT = 'Your Anthropic API account has no credit left. API use is billed separately from Claude.ai plans (Free, Pro, Max): add credit at platform.claude.com → Settings → Billing, in the same organization as your API key. New credit can take a few minutes to apply.';
+
 function friendlyError(e) {
   if (e instanceof HttpError) return e;
+  if (e instanceof Anthropic.APIError) {
+    // Log what Anthropic said (never the key) so problems can be diagnosed from the server logs.
+    console.warn(`[ai] Anthropic ${e.status ?? '-'} ${e.error?.error?.type ?? ''}: ${String(e.error?.error?.message ?? e.message ?? '').slice(0, 200)}`);
+  }
   if (e instanceof Anthropic.AuthenticationError) return new HttpError(400, 'Your Claude API key was rejected. Reconnect it in AI settings.');
   if (e instanceof Anthropic.PermissionDeniedError) return new HttpError(400, 'Your API key is not allowed to use this model. Try the Economy tier.');
   if (e instanceof Anthropic.NotFoundError) return new HttpError(400, 'This model is not available for your API key. Try another tier.');
-  if (e instanceof Anthropic.RateLimitError) return new HttpError(429, 'Anthropic rate limit reached. Wait a moment and try again.');
+  if (e instanceof Anthropic.RateLimitError) {
+    if (e.error?.error?.details?.error_code === 'enforced_spend_limit_reached') {
+      return new HttpError(402, 'Your Anthropic account reached its monthly spend limit. Raise it at platform.claude.com → Settings → Limits.');
+    }
+    return new HttpError(429, 'Anthropic rate limit reached. Wait a moment and try again.');
+  }
+  if (e instanceof Anthropic.APIError && (e.status === 402 || e.error?.error?.type === 'billing_error')) {
+    return new HttpError(402, 'Anthropic could not bill your account. Check your payment method and credit at platform.claude.com → Settings → Billing.');
+  }
   if (e instanceof Anthropic.BadRequestError) {
     const msg = String(e.message || '');
-    if (/credit balance/i.test(msg)) return new HttpError(402, 'Your Anthropic account is out of credits. Add credits at platform.claude.com.');
+    if (/credit balance/i.test(msg)) return new HttpError(402, NO_CREDIT);
     return new HttpError(400, 'Claude could not process this request.');
   }
   if (e instanceof Anthropic.APIConnectionError) return new HttpError(502, 'Could not reach Claude. Try again.');

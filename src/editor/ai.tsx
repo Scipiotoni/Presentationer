@@ -130,11 +130,12 @@ export function AISettingsDialog() {
       {!status ? <Spinner /> : !status.connected ? (
         <div>
           <p style={{ marginTop: 0, lineHeight: 1.5 }}>
-            Connect your Claude account with an <b>Anthropic API key</b> to use Magic write, Rewrite, Translate and Spelling &amp; grammar fixes.
+            Connect your Claude account with an <b>Anthropic API key</b> to use the AI assistant, Magic write, Rewrite, Translate and Spelling &amp; grammar fixes.
             You pay Anthropic directly for what you use. With the default Economy model a typical request costs a tiny fraction of a cent.
           </p>
           <ol style={{ paddingLeft: 18, lineHeight: 1.6, marginTop: 0 }}>
             <li>Open <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noreferrer">platform.claude.com → API keys <ExternalLink size={12} /></a> and create a key.</li>
+            <li>Add credit in <a href="https://platform.claude.com/settings/billing" target="_blank" rel="noreferrer">Settings → Billing <ExternalLink size={12} /></a> (in the same organization as the key). Without credit, requests are refused.</li>
             <li>Paste it here. It is stored encrypted and only used for your requests.</li>
           </ol>
           <div className="small muted" style={{ marginBottom: 10 }}>A Claude.ai chat subscription (Pro / Max) can't be used by other apps — API keys are billed separately, pay-as-you-go.</div>
