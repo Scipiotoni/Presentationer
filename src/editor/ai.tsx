@@ -196,23 +196,32 @@ function FreeAISection({ status }: { status: AIStatus }) {
   const [gpu, setGpu] = useState<boolean | null>(null);
   useEffect(() => { webgpuSupported().then(setGpu); }, []);
   const shared = status.shared;
+  const free = status.free;
+  const cloudOn = !!(free?.available || shared?.available);
+  const cloudReason = free?.configured ? free.reason : shared?.reason;
   return (
     <div>
       <p style={{ marginTop: 0, lineHeight: 1.5 }}>
         AI is <b>free for everyone with an account</b>: the AI assistant, Magic write, Rewrite, Translate and Spelling &amp; grammar fixes.
       </p>
-      <div className={`ai-mode-card${shared?.available ? ' on' : ''}`}>
-        <div className="row"><Sparkles size={15} /><b>Free cloud AI</b>{shared?.available && <span className="chip accent" style={{ marginLeft: 'auto' }}><Check size={12} /> In use</span>}</div>
-        {shared?.available ? (
+      <div className={`ai-mode-card${cloudOn ? ' on' : ''}`}>
+        <div className="row"><Sparkles size={15} /><b>Free cloud AI</b>{cloudOn && <span className="chip accent" style={{ marginLeft: 'auto' }}><Check size={12} /> In use</span>}</div>
+        {free?.available ? (
+          <>
+            <div className="small muted">{free.label}, through its free plan, shared fairly with a daily number of requests per person.</div>
+            <div className="ai-bar" style={{ margin: '8px 0 4px' }}><div style={{ width: `${Math.round((free.left / Math.max(1, free.limit)) * 100)}%` }} /></div>
+            <div className="small muted">{free.left} of {free.limit} requests left today. Free AI services may use what you send to improve their models, so leave out private information.</div>
+          </>
+        ) : shared?.available ? (
           <>
             <div className="small muted">{shared.label}, paid for by this site with a daily allowance per person.</div>
             <div className="ai-bar" style={{ margin: '8px 0 4px' }}><div style={{ width: `${shared.todayLeftPct}%` }} /></div>
             <div className="small muted">{shared.todayLeftPct}% of today's allowance left</div>
           </>
-        ) : <div className="small muted">{SHARED_REASON[shared?.reason ?? 'none'] ?? SHARED_REASON.none}</div>}
+        ) : <div className="small muted">{SHARED_REASON[cloudReason ?? 'none'] ?? SHARED_REASON.none}</div>}
       </div>
-      <div className={`ai-mode-card${!shared?.available ? ' on' : ''}`}>
-        <div className="row"><Cpu size={15} /><b>Free on-device AI</b>{!shared?.available && <span className="chip accent" style={{ marginLeft: 'auto' }}><Check size={12} /> In use</span>}</div>
+      <div className={`ai-mode-card${!cloudOn ? ' on' : ''}`}>
+        <div className="row"><Cpu size={15} /><b>Free on-device AI</b>{!cloudOn && <span className="chip accent" style={{ marginLeft: 'auto' }}><Check size={12} /> In use</span>}</div>
         <div className="small muted" style={{ lineHeight: 1.45 }}>
           An open-source model that runs in your browser: private and unlimited, but slower and simpler. Downloads once; needs Chrome or Edge with WebGPU.
           {gpu === false && <b style={{ color: 'var(--danger)' }}> This browser can't run it.</b>}

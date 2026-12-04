@@ -54,9 +54,11 @@ export function AssistantPanel() {
       {mode !== 'own' && (
         <div className="assistant-mode">
           <Sparkles size={13} />
-          {mode === 'shared'
-            ? <span><b>Free AI</b> · {status?.shared?.label.replace(/^\w+ · /, '')} · {status?.shared?.todayLeftPct ?? 100}% of today's allowance left</span>
-            : <span><b>Free on-device AI</b> · {localModelLabel().replace(/^\w+ · /, '')} runs in your browser{status?.shared?.reason === 'daily' ? " (today's cloud allowance is used up)" : ''}</span>}
+          {mode === 'free'
+            ? <span><b>Free AI</b> · {status?.free?.label} · {status?.free?.left} of {status?.free?.limit} requests left today</span>
+            : mode === 'shared'
+              ? <span><b>Free AI</b> · {status?.shared?.label.replace(/^\w+ · /, '')} · {status?.shared?.todayLeftPct ?? 100}% of today's allowance left</span>
+              : <span><b>Free on-device AI</b> · {localModelLabel().replace(/^\w+ · /, '')} runs in your browser{(status?.free?.configured ? status.free.reason : status?.shared?.reason) === 'daily' ? " (today's cloud allowance is used up)" : ''}</span>}
           <button className="btn sm ghost" title="Use your own Claude API key for the best results without limits" onClick={() => useAI.setState({ settingsOpen: true })}><KeyRound size={12} /> Own key</button>
         </div>
       )}

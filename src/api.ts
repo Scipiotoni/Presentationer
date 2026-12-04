@@ -287,9 +287,11 @@ export interface AIStatus {
   tiers: Record<string, { label: string; input: number; output: number }>;
   monthlyCapUsd: number;
   usage: { month: string; requests: number; inputTokens: number; outputTokens: number; costUsd: number };
-  /** Which AI the user gets: their own key, the site's free cloud allowance, or on-device AI. */
-  mode?: 'own' | 'shared' | 'local';
+  /** Which AI the user gets: their own key, free AI services, the site's Claude allowance, or on-device AI. */
+  mode?: 'own' | 'free' | 'shared' | 'local';
   shared?: { configured: boolean; available: boolean; reason: string | null; label: string; todayLeftPct: number };
+  /** Free AI services (Google Gemini, Groq, ...): requests left today for this user. */
+  free?: { configured: boolean; available: boolean; reason: string | null; label: string; left: number; limit: number };
 }
 export const AI = {
   status: () => api<AIStatus>('/ai/status'),
@@ -303,7 +305,7 @@ export const AI = {
     api<{ fixes: { id: string; before: string; text: string }[]; cached: boolean }>('/ai/proofread', { body: { items } }),
   /** One step of the design assistant: Claude's next message (text and tool calls). */
   agent: (messages: Anthropic.Beta.BetaMessageParam[], signal?: AbortSignal) =>
-    api<{ content: Anthropic.Beta.BetaContentBlock[]; stop_reason: string | null; model: string; costUsd: number }>('/ai/agent', { body: { messages }, signal }),
+    api<{ content: Anthropic.Beta.BetaContentBlock[]; stop_reason: string | null; model: string; costUsd: number; provider?: string }>('/ai/agent', { body: { messages }, signal }),
 };
 
 export interface LinkInfo { finalUrl: string; embeddable: boolean | null; title: string | null; description: string | null; image: string | null; siteName: string | null }

@@ -1,6 +1,6 @@
-// Claude-powered writing tools (auto-write, rewrite / translate, spelling & grammar).
-// Each user connects their own Anthropic API key, stored encrypted. Requests are kept
-// cheap: the economy tier (Claude Haiku 5.5) is the default, thinking is off / effort is
+// AI writing tools (auto-write, rewrite / translate, spelling & grammar) and the design assistant.
+// People without their own Claude key use free AI services (see freeai.js), the site's optional
+// shared Claude key, or on-device AI in the browser. Claude requests are kept
 // low, only plain text is sent, a whole page is proofread in one request, identical
 // requests are served from a cache, and every user has a monthly spending cap.
 import { Router } from 'express';
@@ -10,6 +10,7 @@ import { jsonSchemaOutputFormat } from '@anthropic-ai/sdk/helpers/json-schema';
 import { one, run, now } from './db.js';
 import { h, bad, cleanStr, HttpError, rateLimit } from './util.js';
 import { requireUser } from './auth.js';
+import { freeConfigured, freeUp, freeLabel, runFree, freeAsk, freeAgent, stripMarkers, lastTurnFree } from './freeai.js';
 
 // Prices in USD per million tokens (input / output).
 export const TIERS = {
@@ -125,19 +126,59 @@ function unavailable(why) {
   return new HttpError(503, `${why.message} Using free on-device AI instead.`, { code: 'ai_unavailable', reason: why.reason });
 }
 
-/** Which key a request uses: the user's own, or the shared one. */
-function resolveAI(user, continuing = false) {
-  const s = settings(user.id);
-  if (s.key_enc) {
-    if (s.cost_micro_usd >= s.monthly_cap_cents * 1e4) {
-      throw new HttpError(402, `You reached your monthly AI budget ($${(s.monthly_cap_cents / 100).toFixed(2)}). Raise it in AI settings.`);
-    }
-    return { source: 'own', tier: TIERS[s.tier] ? s.tier : 'economy', client: clientFor(user.id, s.key_enc) };
+// Free AI services (Gemini, Groq, ...): a fair share per person per day, counted in requests.
+const FREE_DAILY = Math.max(1, Math.round(envNum('FREE_AI_USER_DAILY_REQUESTS', 100)));
+const freeUsedToday = (userId) => one('SELECT requests FROM ai_shared_usage WHERE period = ?', `f:${userId}:${today()}`)?.requests ?? 0;
+function freeBlock(userId, continuing) {
+  if (!freeConfigured()) return { reason: 'none', message: 'Free cloud AI is not set up on this site.' };
+  if (!freeUp().length) return { reason: 'down', message: 'The free AI services are busy right now.' };
+  // An assistant answer already under way may go a little over, so it isn't cut off halfway.
+  if (freeUsedToday(userId) >= FREE_DAILY * (continuing ? 1.5 : 1)) return { reason: 'daily', message: 'You used today\'s free cloud AI allowance.' };
+  return null;
+}
+
+function ownAI(user, s) {
+  if (s.cost_micro_usd >= s.monthly_cap_cents * 1e4) {
+    throw new HttpError(402, `You reached your monthly AI budget ($${(s.monthly_cap_cents / 100).toFixed(2)}). Raise it in AI settings.`);
   }
-  const why = sharedBlock(user.id, continuing);
-  if (why) throw unavailable(why);
+  return { source: 'own', tier: TIERS[s.tier] ? s.tier : 'economy', client: clientFor(user.id, s.key_enc) };
+}
+function sharedAI() {
   sharedClientObj ??= new Anthropic({ apiKey: SHARED_KEY, maxRetries: 2, timeout: 60_000 });
   return { source: 'shared', tier: SHARED_TIER, client: sharedClientObj };
+}
+
+/**
+ * Runs an AI request on the best AI this user can use: their own Claude key, then the free AI
+ * services, then the site's shared Claude key. When none is available the client is told to use
+ * free on-device AI instead (503 ai_unavailable).
+ * `run.claude(ai)` and `run.free(provider)` do the request; `opts.continuing` marks a later step of
+ * an assistant answer, and `opts.claude === false` rules out the shared Claude key.
+ */
+async function withAI(user, opts, run) {
+  const s = settings(user.id);
+  if (s.key_enc) {
+    const ai = ownAI(user, s);
+    try { return await run.claude(ai); } catch (e) { throw failAI(ai, e); }
+  }
+  const tryShared = async () => {
+    const ai = sharedAI();
+    try { return await run.claude(ai); } catch (e) { throw failAI(ai, e); }
+  };
+  const sharedWhy = opts.claude === false ? { reason: 'none', message: 'Free cloud AI is unavailable right now.' } : sharedBlock(user.id, opts.continuing);
+  // A step of an answer that Claude started stays with Claude.
+  if (opts.preferClaude && !sharedWhy) return tryShared();
+  const freeWhy = freeBlock(user.id, opts.continuing);
+  if (!freeWhy) {
+    const r = await runFree(run.free);
+    if (r) {
+      addShared(`f:${user.id}:${today()}`, 0);
+      return r.result;
+    }
+  }
+  if (!sharedWhy) return tryShared();
+  const why = freeConfigured() ? (freeWhy ?? { reason: 'down', message: 'The free AI services are busy right now.' }) : sharedWhy;
+  throw unavailable(why);
 }
 
 /** Billing / key problems of the shared key's account make everyone fall back for a while. */
@@ -232,18 +273,23 @@ function friendlyError(e) {
   return new HttpError(500, 'AI request failed');
 }
 
+async function ask(user, q) {
+  if (!rateLimit('ai:' + user.id, 30, 60e3)) throw new HttpError(429, 'Too many AI requests. Wait a minute.');
+  const s = settings(user.id);
+  const cacheKey = crypto.createHash('sha256').update(JSON.stringify([user.id, s.key_enc ? s.tier : 'free', q.system, q.prompt, q.schema ?? null])).digest('hex');
+  const cached = cacheGet(cacheKey);
+  if (cached !== undefined) return { result: cached, cached: true };
+  const result = await withAI(user, {}, { claude: (ai) => askClaude(user, ai, q), free: (p) => freeAsk(p, q) });
+  cacheSet(cacheKey, result);
+  return { result, cached: false };
+}
+
 /**
  * One Messages API call with the cheapest settings for the tier.
  * `schema` switches to structured JSON output.
  */
-async function ask(user, { system, prompt, maxTokens, schema }) {
-  const ai = resolveAI(user);
-  if (!rateLimit('ai:' + user.id, 30, 60e3)) throw new HttpError(429, 'Too many AI requests. Wait a minute.');
+async function askClaude(user, ai, { system, prompt, maxTokens, schema }) {
   const tier = ai.tier;
-  const cacheKey = crypto.createHash('sha256').update(JSON.stringify([user.id, tier, system, prompt, schema ?? null])).digest('hex');
-  const cached = cacheGet(cacheKey);
-  if (cached !== undefined) return { result: cached, cached: true };
-
   const client = ai.client;
   const params = {
     model: TIERS[tier].model,
@@ -256,29 +302,22 @@ async function ask(user, { system, prompt, maxTokens, schema }) {
     ...(tier === 'economy' ? { thinking: { type: 'disabled' } } : {}),
   };
   let response;
-  try {
-    if (tier === 'economy') {
-      response = schema ? await client.messages.parse(params) : await client.messages.create(params);
-    } else {
-      // Sonnet / Opus: if a safety classifier declines, retry server-side on a fallback model.
-      const beta = { ...params, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' };
-      response = schema ? await client.beta.messages.parse(beta) : await client.beta.messages.create(beta);
-    }
-  } catch (e) {
-    throw failAI(ai, e);
+  if (tier === 'economy') {
+    response = schema ? await client.messages.parse(params) : await client.messages.create(params);
+  } else {
+    // Sonnet / Opus: if a safety classifier declines, retry server-side on a fallback model.
+    const beta = { ...params, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' };
+    response = schema ? await client.beta.messages.parse(beta) : await client.beta.messages.create(beta);
   }
   recordAIUsage(user.id, ai, response.usage);
   if (response.stop_reason === 'refusal') throw new HttpError(422, 'Claude declined this request.');
-  let result;
   if (schema) {
     if (response.stop_reason === 'max_tokens' || !response.parsed_output) throw new HttpError(422, 'The text was too long to check in one go. Try fewer elements.');
-    result = response.parsed_output;
-  } else {
-    result = response.content.filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
-    if (!result) throw new HttpError(422, 'Claude returned an empty answer. Try rephrasing.');
+    return response.parsed_output;
   }
-  cacheSet(cacheKey, result);
-  return { result, cached: false };
+  const text = response.content.filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
+  if (!text) throw new HttpError(422, 'Claude returned an empty answer. Try rephrasing.');
+  return text;
 }
 
 const clip = (s, n) => (s.length > n ? s.slice(0, n) + '…' : s);
@@ -287,10 +326,18 @@ const clip = (s, n) => (s.length > n ? s.slice(0, n) + '…' : s);
 export const aiRouter = Router();
 aiRouter.use(requireUser);
 
+function freeInfo(userId) {
+  const why = freeBlock(userId, false);
+  const used = freeUsedToday(userId);
+  return { configured: freeConfigured(), available: !why, reason: why?.reason ?? null, label: freeLabel(), left: Math.max(0, FREE_DAILY - used), limit: FREE_DAILY };
+}
+
 function statusFor(userId) {
   const s = settings(userId);
   const shared = sharedInfo(userId);
-  return { ...publicSettings(s), shared, mode: s.key_enc ? 'own' : shared.available ? 'shared' : 'local' };
+  const free = freeInfo(userId);
+  const mode = s.key_enc ? 'own' : free.available ? 'free' : shared.available ? 'shared' : 'local';
+  return { ...publicSettings(s), shared, free, mode };
 }
 
 aiRouter.get('/status', (req, res) => res.json(statusFor(req.user.id)));
@@ -688,10 +735,25 @@ function checkAgentMessages(messages) {
 aiRouter.post('/agent', h(async (req, res) => {
   const messages = req.body?.messages;
   checkAgentMessages(messages);
-  const ai = resolveAI(req.user, messages.length > 1);
   if (!rateLimit('aiagent:' + req.user.id, 40, 60e3)) throw new HttpError(429, 'Too many AI steps. Wait a minute.');
+  // A later step of an answer (tool results going back) rather than a new request.
+  const last = messages[messages.length - 1];
+  const continuing = Array.isArray(last.content) && last.content.some((b) => b?.type === 'tool_result');
+  const fromFree = continuing && lastTurnFree(messages);
+  const out = await withAI(req.user, {
+    continuing,
+    // Claude expects its own thinking before the tool calls it continues, so a free provider's run stays with free providers.
+    claude: !fromFree,
+    preferClaude: continuing && !fromFree,
+  }, {
+    claude: (ai) => agentClaude(req.user, ai, stripMarkers(messages)),
+    free: (p) => freeAgent(p, AGENT_SYSTEM, AGENT_TOOLS, messages),
+  });
+  res.json(out);
+}));
+
+async function agentClaude(user, ai, messages) {
   const tier = ai.tier;
-  const client = ai.client;
   const params = {
     model: TIERS[tier].model,
     max_tokens: 16000,
@@ -704,16 +766,11 @@ aiRouter.post('/agent', h(async (req, res) => {
     // Sonnet / Opus: if a safety classifier declines, the API retries on a fallback model.
     ...(tier === 'economy' ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }),
   };
-  let response;
-  try {
-    response = await client.beta.messages.create(params, { timeout: 300_000 });
-  } catch (e) {
-    throw failAI(ai, e);
-  }
-  recordAIUsage(req.user.id, ai, response.usage);
+  const response = await ai.client.beta.messages.create(params, { timeout: 300_000 });
+  recordAIUsage(user.id, ai, response.usage);
   if (response.stop_reason === 'refusal') throw new HttpError(422, 'Claude declined this request.');
   const t = TIERS[tier];
   const u = response.usage;
   const costUsd = ((u.input_tokens || 0) * t.input + (u.cache_creation_input_tokens || 0) * t.input * 1.25 + (u.cache_read_input_tokens || 0) * t.input * 0.1 + (u.output_tokens || 0) * t.output) / 1e6;
-  res.json({ content: response.content, stop_reason: response.stop_reason, model: response.model, costUsd });
-}));
+  return { content: response.content, stop_reason: response.stop_reason, model: response.model, costUsd, provider: 'Claude' };
+}

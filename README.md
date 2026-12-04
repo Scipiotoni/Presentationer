@@ -48,7 +48,12 @@ docker run -p 8787:8787 -v vela-studio-data:/app/data vela-studio
 | `SUPABASE_URL`, `SUPABASE_KEY`, `PERSIST_SECRET` | unset | Optional durable backup for hosts whose disk is wiped on restart (see below). |
 | `APP_SECRET`  | generated  | Secret for encrypting users' Anthropic API keys. Set a long random value in production. |
 | `KEEP_ALIVE`  | on         | On Render the server pings itself every 10 min so free instances never sleep. Set `0` to disable. |
-| `SHARED_ANTHROPIC_KEY` | unset | Optional Anthropic API key that pays for free cloud AI for every user without their own key. Without it, those users get free on-device AI. |
+| `GEMINI_API_KEY` | unset | Free Google AI Studio key: free cloud AI for everyone (first choice). |
+| `GROQ_API_KEY`, `CEREBRAS_API_KEY`, `OPENROUTER_API_KEY` | unset | More free providers, tried in this order when the ones before are out of quota. |
+| `GEMINI_MODEL`, `GROQ_MODEL`, `CEREBRAS_MODEL`, `OPENROUTER_MODEL` | `gemini-flash-latest`, `openai/gpt-oss-120b`, `gpt-oss-120b`, `openrouter/free` | Model used on each free provider. |
+| `FREE_AI_ORDER` | `gemini,groq,cerebras,openrouter` | Order in which the free providers are tried. |
+| `FREE_AI_USER_DAILY_REQUESTS` | `100` | Each person's daily share of free-provider requests (one assistant step is one request). |
+| `SHARED_ANTHROPIC_KEY` | unset | Optional paid Anthropic API key, used for people without their own key when the free providers can't answer. Without any of these keys, people get free on-device AI. |
 | `SHARED_AI_MONTHLY_USD` | `2` | Hard cap on the shared key's spending per calendar month (all users together). |
 | `SHARED_AI_USER_DAILY_USD` | `0.05` | Each user's daily allowance on the shared key (an assistant answer already under way may finish up to 1.5× this). |
 | `SHARED_AI_TIER` | `economy` | Model for the shared key: `economy` (Haiku 5.5), `balanced` (Sonnet 5.5) or `best` (Opus 5.5). |
@@ -133,10 +138,15 @@ The database is snapshotted a few seconds after each change and on shutdown, and
 ### AI (free for everyone with an account)
 - **Which AI you get**, in this order:
   1. **Your own Claude key**, if you connected one in **AI settings**: no daily limit, model tier of your choice, your own monthly budget.
-  2. **Free cloud AI**: Claude Haiku 5.5 paid for by the site's shared key (`SHARED_ANTHROPIC_KEY`), with a daily allowance per person and a hard monthly cap for the whole site. At Haiku prices a step of the assistant costs well under a tenth of a cent, so the defaults ($0.05 per person per day, $2 per month) cover a lot of use.
-  3. **Free on-device AI**: when there's no shared key, the allowance is used up, or the shared key's account can't pay, AI runs in the browser with an open-source model (Qwen 2.5 3B, or 1.5B "Light") through [WebLLM](https://github.com/mlc-ai/web-llm). It asks before its one-time download (about 1.9 GB, or 1 GB), is then cached by the browser, and needs WebGPU (recent Chrome or Edge on a computer). It's private and unlimited but slower and simpler: the assistant makes one plan per request (new slides, theme, text edits, deletions, animation style) instead of working step by step.
-- The AI panel shows which one is in use and how much of today's free allowance is left. AI settings explains the three options and lets you pick the on-device model.
-- **Setting up free cloud AI on your server**: add credit to an Anthropic account at platform.claude.com, create an API key, and set it as `SHARED_ANTHROPIC_KEY` (on Render: the service → Environment). Set a spend limit in the Anthropic console too for a second safety net. If the account runs out of credit, everyone falls back to on-device AI for 15 minutes before cloud AI is tried again.
+  2. **Free cloud AI services**, through their official free plans: Google Gemini first, then Groq, Cerebras and OpenRouter, whichever the site has keys for. When one is out of quota (or failing) it's skipped for a while and the next one answers, so their free allowances add up. Each person gets a fair daily share (`FREE_AI_USER_DAILY_REQUESTS`). The assistant's conversation is translated to each provider's format, so a chat can move between providers, and Gemini's thought signatures are passed back as it requires. Free plans may use prompts to improve their models; the AI settings say so.
+  3. **Claude paid by the site** (optional): Claude Haiku 5.5 on the site's shared key (`SHARED_ANTHROPIC_KEY`), with a daily allowance per person and a hard monthly cap for the whole site. It's only used when the free services can't answer.
+  4. **Free on-device AI**: when none of the above is available, AI runs in the browser with an open-source model (Qwen 2.5 3B, or 1.5B "Light") through [WebLLM](https://github.com/mlc-ai/web-llm). It asks before its one-time download (about 1.9 GB, or 1 GB), is then cached by the browser, and needs WebGPU (recent Chrome or Edge on a computer). It's private and unlimited but slower and simpler: the assistant makes one plan per request (new slides, theme, text edits, deletions, animation style) instead of working step by step.
+- The AI panel shows which one is in use and how much of today's free allowance is left. AI settings explains the options and lets you pick the on-device model.
+- **Setting up free cloud AI on your server** (all free, no card needed):
+  1. Google Gemini: sign in at aistudio.google.com, choose **Get API key**, create a key, and set it as `GEMINI_API_KEY` (on Render: the service → Environment).
+  2. Optional backups: create free keys at console.groq.com (`GROQ_API_KEY`), cloud.cerebras.ai (`CEREBRAS_API_KEY`) and openrouter.ai (`OPENROUTER_API_KEY`).
+  3. Problems with a provider (wrong key, quota) are logged on the server as `[ai] free <provider> failed: …`.
+- **Using a paid Claude key for everyone instead** (optional): add credit to an Anthropic account at platform.claude.com, create an API key, and set it as `SHARED_ANTHROPIC_KEY` (on Render: the service → Environment). Set a spend limit in the Anthropic console too for a second safety net. If the account runs out of credit, everyone falls back to on-device AI for 15 minutes before cloud AI is tried again.
 - **AI design assistant**: in the **AI** tab, or with **Create with AI** on the dashboard, describe what you want and Claude builds it on the canvas while you watch.
   - **Create a whole presentation**: Claude writes the content and picks a layout for each slide. It adds stock photos, a theme (colours and fonts), speaker notes, animations and transitions.
   - **Edit what you have**: rewrite or shorten text, restyle (themes, fonts, colours), move or resize things, add or delete elements and pages, change layouts or backgrounds, add animations, translate, or fix spelling.
