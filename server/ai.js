@@ -1,6 +1,6 @@
 // AI writing tools (auto-write, rewrite / translate, spelling & grammar) and the design assistant.
 // People without their own Claude key use free AI services (see freeai.js), the site's optional
-// shared Claude key, or on-device AI in the browser. Claude requests are kept
+// shared Claude key, or on-device AI in the browser. Claude requests are kept cheap: effort is
 // low, only plain text is sent, a whole page is proofread in one request, identical
 // requests are served from a cache, and every user has a monthly spending cap.
 import { Router } from 'express';
