@@ -294,7 +294,7 @@ function CreateWithAI({ onClose, onCreate }: { onClose: () => void; onCreate: (p
       </>
     }>
       <div className="small muted" style={{ marginBottom: 10, lineHeight: 1.45 }}>
-        Describe what you need. Claude writes the content and builds the slides with layouts, photos, a theme and animations, then you can keep editing (by hand or by asking). Uses your connected Claude account.
+        Describe what you need. The AI writes the content and builds the slides with layouts, photos, a theme and animations, then you can keep editing (by hand or by asking). Free for everyone with an account.
       </div>
       <textarea className="input" rows={4} autoFocus style={{ width: '100%' }} value={prompt} onChange={(e) => setPrompt(e.target.value)}
         placeholder="e.g. A 7-slide pitch deck for a coffee subscription startup, friendly tone, warm colours"

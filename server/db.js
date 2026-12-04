@@ -134,6 +134,12 @@ CREATE TABLE IF NOT EXISTS ai_settings (
   cost_micro_usd INTEGER NOT NULL DEFAULT 0,
   updated_at INTEGER NOT NULL
 );
+-- Spending on the shared (site-wide) Claude key: 'm:YYYY-MM' for the month, 'u:<user>:YYYY-MM-DD' per user per day.
+CREATE TABLE IF NOT EXISTS ai_shared_usage (
+  period TEXT PRIMARY KEY,
+  cost_micro_usd INTEGER NOT NULL DEFAULT 0,
+  requests INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS app_secrets (
   name TEXT PRIMARY KEY,
   value TEXT NOT NULL

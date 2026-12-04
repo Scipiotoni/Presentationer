@@ -45,10 +45,13 @@ docker run -p 8787:8787 -v vela-studio-data:/app/data vela-studio
 | `PORT`        | `8787`     | HTTP port                                                               |
 | `DATA_DIR`    | `./data`   | SQLite database and uploaded files. Put this on a persistent disk.      |
 | `TRUST_PROXY` | on         | Set to `0` if you are *not* behind a reverse proxy / load balancer.     |
-
 | `SUPABASE_URL`, `SUPABASE_KEY`, `PERSIST_SECRET` | unset | Optional durable backup for hosts whose disk is wiped on restart (see below). |
 | `APP_SECRET`  | generated  | Secret for encrypting users' Anthropic API keys. Set a long random value in production. |
 | `KEEP_ALIVE`  | on         | On Render the server pings itself every 10 min so free instances never sleep. Set `0` to disable. |
+| `SHARED_ANTHROPIC_KEY` | unset | Optional Anthropic API key that pays for free cloud AI for every user without their own key. Without it, those users get free on-device AI. |
+| `SHARED_AI_MONTHLY_USD` | `2` | Hard cap on the shared key's spending per calendar month (all users together). |
+| `SHARED_AI_USER_DAILY_USD` | `0.05` | Each user's daily allowance on the shared key (an assistant answer already under way may finish up to 1.5× this). |
+| `SHARED_AI_TIER` | `economy` | Model for the shared key: `economy` (Haiku 5.5), `balanced` (Sonnet 5.5) or `best` (Opus 5.5). |
 
 Serve it over HTTPS in production.
 
@@ -127,7 +130,13 @@ The database is snapshotted a few seconds after each change and on shutdown, and
 - Applying a layout **moves your existing text and images into its placeholders** instead of deleting them. Content the layout has no slot for stays where it is.
 - **Custom layouts**: mark elements as layout slots (title, subtitle, body, image, caption, number), then use "Save this page as a layout". Saved layouts belong to your account, work in every design, and keep their animations. A layout saved at one size is scaled to fit any other.
 
-### Claude AI (bring your own key)
+### AI (free for everyone with an account)
+- **Which AI you get**, in this order:
+  1. **Your own Claude key**, if you connected one in **AI settings**: no daily limit, model tier of your choice, your own monthly budget.
+  2. **Free cloud AI**: Claude Haiku 5.5 paid for by the site's shared key (`SHARED_ANTHROPIC_KEY`), with a daily allowance per person and a hard monthly cap for the whole site. At Haiku prices a step of the assistant costs well under a tenth of a cent, so the defaults ($0.05 per person per day, $2 per month) cover a lot of use.
+  3. **Free on-device AI**: when there's no shared key, the allowance is used up, or the shared key's account can't pay, AI runs in the browser with an open-source model (Qwen 2.5 3B, or 1.5B "Light") through [WebLLM](https://github.com/mlc-ai/web-llm). It asks before its one-time download (about 1.9 GB, or 1 GB), is then cached by the browser, and needs WebGPU (recent Chrome or Edge on a computer). It's private and unlimited but slower and simpler: the assistant makes one plan per request (new slides, theme, text edits, deletions, animation style) instead of working step by step.
+- The AI panel shows which one is in use and how much of today's free allowance is left. AI settings explains the three options and lets you pick the on-device model.
+- **Setting up free cloud AI on your server**: add credit to an Anthropic account at platform.claude.com, create an API key, and set it as `SHARED_ANTHROPIC_KEY` (on Render: the service → Environment). Set a spend limit in the Anthropic console too for a second safety net. If the account runs out of credit, everyone falls back to on-device AI for 15 minutes before cloud AI is tried again.
 - **AI design assistant**: in the **AI** tab, or with **Create with AI** on the dashboard, describe what you want and Claude builds it on the canvas while you watch.
   - **Create a whole presentation**: Claude writes the content and picks a layout for each slide. It adds stock photos, a theme (colours and fonts), speaker notes, animations and transitions.
   - **Edit what you have**: rewrite or shorten text, restyle (themes, fonts, colours), move or resize things, add or delete elements and pages, change layouts or backgrounds, add animations, translate, or fix spelling.
@@ -138,7 +147,7 @@ The database is snapshotted a few seconds after each change and on shutdown, and
     - A whole answer is one undo step.
   - Uses the tier chosen in the panel. Economy (Haiku 5.5) costs well under a cent for a typical deck, and Balanced and Best give stronger writing and design choices.
   - The system prompt, tools and conversation are prompt-cached, and the monthly budget cap applies.
-- Connect an Anthropic API key (from platform.claude.com) in **AI settings**. The key is verified with a free Models API call and stored AES-256-GCM encrypted.
+- **Your own key (optional)**: connect an Anthropic API key (from platform.claude.com) in **AI settings**. The key is verified with a free Models API call and stored AES-256-GCM encrypted.
 - **Magic write**: headings, paragraphs, bullet points, captions, quotes, button text, or a whole slide (title and bullets placed into a layout).
 - **Rewrite**: shorter, longer, formal, casual, fun, simpler or persuasive, or continue writing. **Translate** into 14 languages.
 - **Spelling & grammar**: check a single element, the current page or every page, then review the changes before applying them.

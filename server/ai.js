@@ -88,6 +88,97 @@ function recordUsage(userId, tier, usage) {
     input, output, micro, now(), userId);
 }
 
+// ─────────── shared key: free AI for everyone with an account ───────────
+// The site owner can set SHARED_ANTHROPIC_KEY. Users who haven't connected their own key then use it,
+// on the cheapest tier, within hard limits: a monthly total for the whole site and a daily amount
+// per user. When it isn't set, a limit is reached, or its account can't pay, the browser falls back
+// to free on-device AI.
+const envNum = (name, def) => {
+  const v = process.env[name];
+  return v !== undefined && v !== '' && Number.isFinite(Number(v)) ? Number(v) : def;
+};
+const SHARED_KEY = (process.env.SHARED_ANTHROPIC_KEY || '').trim();
+const SHARED_MONTHLY_MICRO = Math.round(envNum('SHARED_AI_MONTHLY_USD', 2) * 1e6);
+const SHARED_DAILY_MICRO = Math.round(envNum('SHARED_AI_USER_DAILY_USD', 0.05) * 1e6);
+const SHARED_TIER = TIERS[process.env.SHARED_AI_TIER] ? process.env.SHARED_AI_TIER : 'economy';
+let sharedClientObj = null;
+let sharedDownUntil = 0; // the shared key's account had a billing / auth problem
+
+const today = () => new Date().toISOString().slice(0, 10);
+function sharedSpent(period) {
+  return one('SELECT cost_micro_usd FROM ai_shared_usage WHERE period = ?', period)?.cost_micro_usd ?? 0;
+}
+function addShared(period, micro) {
+  run(`INSERT INTO ai_shared_usage (period, cost_micro_usd, requests) VALUES (?, ?, 1)
+       ON CONFLICT(period) DO UPDATE SET cost_micro_usd = cost_micro_usd + excluded.cost_micro_usd, requests = requests + 1`, period, micro);
+}
+/** Why the shared key can't be used right now (null = it can). A design-assistant run that already
+ *  started may go a little over the daily allowance so it isn't cut off halfway; the monthly cap is hard. */
+function sharedBlock(userId, continuing = false) {
+  if (!SHARED_KEY) return { reason: 'none', message: 'Free cloud AI is not set up on this site.' };
+  if (Date.now() < sharedDownUntil) return { reason: 'down', message: 'Free cloud AI is unavailable right now.' };
+  if (sharedSpent(`m:${month()}`) >= SHARED_MONTHLY_MICRO) return { reason: 'month', message: 'This month\'s free cloud AI allowance is used up.' };
+  if (sharedSpent(`u:${userId}:${today()}`) >= SHARED_DAILY_MICRO * (continuing ? 1.5 : 1)) return { reason: 'daily', message: 'You used today\'s free cloud AI allowance.' };
+  return null;
+}
+function unavailable(why) {
+  return new HttpError(503, `${why.message} Using free on-device AI instead.`, { code: 'ai_unavailable', reason: why.reason });
+}
+
+/** Which key a request uses: the user's own, or the shared one. */
+function resolveAI(user, continuing = false) {
+  const s = settings(user.id);
+  if (s.key_enc) {
+    if (s.cost_micro_usd >= s.monthly_cap_cents * 1e4) {
+      throw new HttpError(402, `You reached your monthly AI budget ($${(s.monthly_cap_cents / 100).toFixed(2)}). Raise it in AI settings.`);
+    }
+    return { source: 'own', tier: TIERS[s.tier] ? s.tier : 'economy', client: clientFor(user.id, s.key_enc) };
+  }
+  const why = sharedBlock(user.id, continuing);
+  if (why) throw unavailable(why);
+  sharedClientObj ??= new Anthropic({ apiKey: SHARED_KEY, maxRetries: 2, timeout: 60_000 });
+  return { source: 'shared', tier: SHARED_TIER, client: sharedClientObj };
+}
+
+/** Billing / key problems of the shared key's account make everyone fall back for a while. */
+function sharedAccountProblem(e) {
+  if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) return true;
+  if (e instanceof Anthropic.RateLimitError) return e.error?.error?.details?.error_code === 'enforced_spend_limit_reached';
+  if (e instanceof Anthropic.APIError && (e.status === 402 || e.error?.error?.type === 'billing_error')) return true;
+  return e instanceof Anthropic.BadRequestError && /credit balance/i.test(String(e.message || ''));
+}
+function failAI(ai, e) {
+  if (ai.source === 'shared' && sharedAccountProblem(e)) {
+    friendlyError(e); // logs Anthropic's message
+    sharedDownUntil = Date.now() + 15 * 60e3;
+    return unavailable({ reason: 'down', message: 'Free cloud AI is unavailable right now.' });
+  }
+  return friendlyError(e);
+}
+
+const usageMicro = (tier, usage) => {
+  const t = TIERS[tier];
+  return Math.ceil((usage.input_tokens || 0) * t.input + (usage.cache_creation_input_tokens || 0) * t.input * 1.25 +
+    (usage.cache_read_input_tokens || 0) * t.input * 0.1 + (usage.output_tokens || 0) * t.output);
+};
+function recordAIUsage(userId, ai, usage) {
+  if (ai.source === 'own') return recordUsage(userId, ai.tier, usage);
+  const micro = usageMicro(ai.tier, usage);
+  addShared(`m:${month()}`, micro);
+  addShared(`u:${userId}:${today()}`, micro);
+}
+
+function sharedInfo(userId) {
+  const why = sharedBlock(userId);
+  return {
+    configured: !!SHARED_KEY,
+    available: !why,
+    reason: why?.reason ?? null,
+    label: TIERS[SHARED_TIER].label,
+    todayLeftPct: SHARED_DAILY_MICRO ? Math.max(0, Math.round(100 - (sharedSpent(`u:${userId}:${today()}`) / SHARED_DAILY_MICRO) * 100)) : 0,
+  };
+}
+
 // ─────────── response cache (identical requests are free) ───────────
 const cache = new Map();
 const CACHE_TTL = 24 * 3600e3;
@@ -146,18 +237,14 @@ function friendlyError(e) {
  * `schema` switches to structured JSON output.
  */
 async function ask(user, { system, prompt, maxTokens, schema }) {
-  const s = settings(user.id);
-  if (!s.key_enc) throw new HttpError(400, 'Connect your Claude account in AI settings first.');
-  if (s.cost_micro_usd >= s.monthly_cap_cents * 1e4) {
-    throw new HttpError(402, `You reached your monthly AI budget ($${(s.monthly_cap_cents / 100).toFixed(2)}). Raise it in AI settings.`);
-  }
+  const ai = resolveAI(user);
   if (!rateLimit('ai:' + user.id, 30, 60e3)) throw new HttpError(429, 'Too many AI requests. Wait a minute.');
-  const tier = TIERS[s.tier] ? s.tier : 'economy';
+  const tier = ai.tier;
   const cacheKey = crypto.createHash('sha256').update(JSON.stringify([user.id, tier, system, prompt, schema ?? null])).digest('hex');
   const cached = cacheGet(cacheKey);
   if (cached !== undefined) return { result: cached, cached: true };
 
-  const client = clientFor(user.id, s.key_enc);
+  const client = ai.client;
   const params = {
     model: TIERS[tier].model,
     // max_tokens only caps the reply; you pay for the tokens actually generated.
@@ -178,9 +265,9 @@ async function ask(user, { system, prompt, maxTokens, schema }) {
       response = schema ? await client.beta.messages.parse(beta) : await client.beta.messages.create(beta);
     }
   } catch (e) {
-    throw friendlyError(e);
+    throw failAI(ai, e);
   }
-  recordUsage(user.id, tier, response.usage);
+  recordAIUsage(user.id, ai, response.usage);
   if (response.stop_reason === 'refusal') throw new HttpError(422, 'Claude declined this request.');
   let result;
   if (schema) {
@@ -200,7 +287,13 @@ const clip = (s, n) => (s.length > n ? s.slice(0, n) + '…' : s);
 export const aiRouter = Router();
 aiRouter.use(requireUser);
 
-aiRouter.get('/status', (req, res) => res.json(publicSettings(settings(req.user.id))));
+function statusFor(userId) {
+  const s = settings(userId);
+  const shared = sharedInfo(userId);
+  return { ...publicSettings(s), shared, mode: s.key_enc ? 'own' : shared.available ? 'shared' : 'local' };
+}
+
+aiRouter.get('/status', (req, res) => res.json(statusFor(req.user.id)));
 
 aiRouter.post('/key', h(async (req, res) => {
   const apiKey = cleanStr(req.body?.apiKey, 300);
@@ -217,14 +310,14 @@ aiRouter.post('/key', h(async (req, res) => {
   run('UPDATE ai_settings SET key_enc = ?, key_hint = ?, updated_at = ? WHERE user_id = ?',
     encrypt(apiKey), `${apiKey.slice(0, 10)}…${apiKey.slice(-4)}`, now(), req.user.id);
   clients.delete(req.user.id);
-  res.json(publicSettings(settings(req.user.id)));
+  res.json(statusFor(req.user.id));
 }));
 
 aiRouter.delete('/key', h(async (req, res) => {
   settings(req.user.id);
   run('UPDATE ai_settings SET key_enc = NULL, key_hint = NULL, updated_at = ? WHERE user_id = ?', now(), req.user.id);
   clients.delete(req.user.id);
-  res.json(publicSettings(settings(req.user.id)));
+  res.json(statusFor(req.user.id));
 }));
 
 aiRouter.patch('/settings', h(async (req, res) => {
@@ -234,7 +327,7 @@ aiRouter.patch('/settings', h(async (req, res) => {
     const cents = Math.round(Math.min(1000, Math.max(0, Number(req.body.monthlyCapUsd) || 0)) * 100);
     run('UPDATE ai_settings SET monthly_cap_cents = ? WHERE user_id = ?', cents, req.user.id);
   }
-  res.json(publicSettings(settings(req.user.id)));
+  res.json(statusFor(req.user.id));
 }));
 
 const STYLE = 'Reply with only the requested text: no preamble, no quotes around it, no markdown.';
@@ -595,14 +688,10 @@ function checkAgentMessages(messages) {
 aiRouter.post('/agent', h(async (req, res) => {
   const messages = req.body?.messages;
   checkAgentMessages(messages);
-  const s = settings(req.user.id);
-  if (!s.key_enc) throw new HttpError(400, 'Connect your Claude account in AI settings first.');
-  if (s.cost_micro_usd >= s.monthly_cap_cents * 1e4) {
-    throw new HttpError(402, `You reached your monthly AI budget ($${(s.monthly_cap_cents / 100).toFixed(2)}). Raise it in AI settings.`);
-  }
+  const ai = resolveAI(req.user, messages.length > 1);
   if (!rateLimit('aiagent:' + req.user.id, 40, 60e3)) throw new HttpError(429, 'Too many AI steps. Wait a minute.');
-  const tier = TIERS[s.tier] ? s.tier : 'economy';
-  const client = clientFor(req.user.id, s.key_enc);
+  const tier = ai.tier;
+  const client = ai.client;
   const params = {
     model: TIERS[tier].model,
     max_tokens: 16000,
@@ -619,9 +708,9 @@ aiRouter.post('/agent', h(async (req, res) => {
   try {
     response = await client.beta.messages.create(params, { timeout: 300_000 });
   } catch (e) {
-    throw friendlyError(e);
+    throw failAI(ai, e);
   }
-  recordUsage(req.user.id, tier, response.usage);
+  recordAIUsage(req.user.id, ai, response.usage);
   if (response.stop_reason === 'refusal') throw new HttpError(422, 'Claude declined this request.');
   const t = TIERS[tier];
   const u = response.usage;

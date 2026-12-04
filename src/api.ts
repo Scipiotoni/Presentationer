@@ -287,6 +287,9 @@ export interface AIStatus {
   tiers: Record<string, { label: string; input: number; output: number }>;
   monthlyCapUsd: number;
   usage: { month: string; requests: number; inputTokens: number; outputTokens: number; costUsd: number };
+  /** Which AI the user gets: their own key, the site's free cloud allowance, or on-device AI. */
+  mode?: 'own' | 'shared' | 'local';
+  shared?: { configured: boolean; available: boolean; reason: string | null; label: string; todayLeftPct: number };
 }
 export const AI = {
   status: () => api<AIStatus>('/ai/status'),

@@ -4,6 +4,9 @@
 # - The free plan's disk is wiped on restart, so set SUPABASE_URL, SUPABASE_KEY and
 #   PERSIST_SECRET on the service to back up the database and uploads to Supabase
 #   (see README → "Free hosting").
+# - Optional: set SHARED_ANTHROPIC_KEY on the service to pay for free cloud AI for every
+#   user (capped by SHARED_AI_MONTHLY_USD and SHARED_AI_USER_DAILY_USD). Without it,
+#   users without their own key get free on-device AI.
 services:
   - type: web
     name: vela-studio

@@ -22,6 +22,7 @@ import { useLayout } from '../store/layout';
 import { Resizer, RowResizer, WorkspaceMenu } from './workspace';
 import { TestStage } from './TestStage';
 import { ContextToolbar } from './ContextToolbar';
+import { LocalAIDialog } from './LocalAIDialog';
 import { Designs } from '../api';
 import { normalizeDesign, newDesign } from '../lib/defaults';
 import { formatTime } from '../lib/util';
@@ -305,6 +306,7 @@ export function Editor() {
       {dialog === 'history' && <HistoryDialog onClose={() => setDialog(null)} />}
       {dialog === 'shortcuts' && <ShortcutsDialog onClose={() => setDialog(null)} />}
       <AISettingsDialog />
+      <LocalAIDialog />
       <ProofreadDialog />
       {present && <PresentMode design={design} title={title} startPage={present.start} autoplay={present.autoplay} onExit={() => setPresent(null)} />}
     </div>

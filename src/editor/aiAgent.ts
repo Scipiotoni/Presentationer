@@ -15,6 +15,8 @@ import { textToHtml, uid } from '../lib/util';
 import { loadGoogleFont } from '../lib/fonts';
 import { fillColor } from '../lib/fill';
 import { persistRemote } from './insert';
+import { isUnavailable } from './aiRoute';
+import { getLocalLLM, localModelLabel, parseJsonLoose } from '../lib/localAI';
 
 type Msg = Anthropic.Beta.BetaMessageParam;
 type ToolUse = Anthropic.Beta.BetaToolUseBlock;
@@ -504,12 +506,16 @@ async function setTheme(input: { pages?: number[]; background?: string; backgrou
   return `Restyled ${ids.length} page${ids.length === 1 ? '' : 's'} (${texts} text items)${bgNote}.`;
 }
 
+const count = (list: unknown, noun: string) => {
+  const n = Array.isArray(list) ? list.length : 0;
+  return n ? `${n} ${noun}${n === 1 ? '' : 's'}` : `${noun}s`;
+};
 const TOOL_LABELS: Record<string, (i: Record<string, unknown>) => string> = {
   get_design: () => 'Reading the design',
-  create_slides: (i) => `Creating ${Array.isArray(i.slides) ? i.slides.length : ''} slides`,
-  edit_elements: (i) => `Editing ${Array.isArray(i.edits) ? i.edits.length : ''} items`,
-  add_elements: (i) => `Adding ${Array.isArray(i.elements) ? i.elements.length : ''} items to page ${i.page}`,
-  edit_pages: (i) => `Changing ${Array.isArray(i.actions) ? i.actions.length : ''} page settings`,
+  create_slides: (i) => `Creating ${count(i.slides, 'slide')}`,
+  edit_elements: (i) => `Editing ${count(i.edits, 'item')}`,
+  add_elements: (i) => `Adding ${count(i.elements, 'item')} to page ${i.page}`,
+  edit_pages: (i) => `Changing ${count(i.actions, 'page setting')}`,
   animate: (i) => `Animating${i.style ? ` (${i.style})` : ''}`,
   set_theme: () => 'Applying a theme',
 };
@@ -525,6 +531,96 @@ async function runTool(name: string, input: Record<string, unknown>): Promise<st
     case 'set_theme': return setTheme(input as never);
     default: throw new ToolError(`Unknown tool ${name}`);
   }
+}
+
+// ─────────── on-device mode (free, no account needed for the model) ───────────
+// A small local model can't run a long tool loop well, so it answers with one structured plan
+// that the same tools carry out.
+const LAYOUT_IDS = BUILTIN_LAYOUTS.map((l) => l.id).filter((id) => id !== 'blank');
+const LOCAL_PLAN = {
+  type: 'object',
+  properties: {
+    reply: { type: 'string' },
+    new_slides: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          layout: { type: 'string', enum: LAYOUT_IDS },
+          title: { type: 'string' },
+          subtitle: { type: 'string' },
+          body: { type: 'string' },
+          image_query: { type: 'string' },
+          notes: { type: 'string' },
+        },
+        required: ['layout', 'title'],
+      },
+    },
+    replace_all: { type: 'boolean' },
+    theme: {
+      type: 'object',
+      properties: { background: { type: 'string' }, text_color: { type: 'string' }, accent: { type: 'string' }, heading_font: { type: 'string' }, body_font: { type: 'string' } },
+    },
+    text_edits: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, text: { type: 'string' } }, required: ['id', 'text'] } },
+    delete_ids: { type: 'array', items: { type: 'string' } },
+    animation: { type: 'string', enum: ['none', ...PAGE_STYLES.map((s) => s.id)] },
+  },
+  required: ['reply'],
+};
+
+/** Short description for the small model's 4K-token context: page titles plus the current page's texts. */
+function describeCompact(d: Design, pageId: string) {
+  const cur = d.pages.findIndex((p) => p.id === pageId);
+  const lines = [`${d.width}×${d.height} px, ${d.pages.length} pages, user is on page ${cur + 1}.`];
+  d.pages.forEach((p, i) => {
+    const texts: string[] = [];
+    walkElements(p.elements, (e) => {
+      const html = e.type === 'text' ? e.html : e.type === 'shape' ? e.text?.html : undefined;
+      if (html) texts.push(i === cur ? `[${e.id}] "${clip(plain(html).replace(/\n/g, ' / '), 120)}"` : clip(plain(html).replace(/\n/g, ' / '), 50));
+    });
+    lines.push(i === cur ? `Page ${i + 1} (current): ${texts.join('; ') || 'empty'}` : `Page ${i + 1}: ${texts.slice(0, 2).join(' | ') || 'empty'}`);
+  });
+  return clip(lines.join('\n'), 5000);
+}
+
+interface LocalPlan {
+  reply?: string; new_slides?: SlideIn[]; replace_all?: boolean; theme?: Record<string, string>;
+  text_edits?: { id: string; text: string }[]; delete_ids?: string[]; animation?: string;
+}
+
+async function runLocal(text: string, add: (i: Omit<LogItem, 'id'>) => void, setActivity: (a: string) => void) {
+  add({ kind: 'tool', text: `Using free on-device AI (${localModelLabel()}). Results are simpler than Claude's.`, ok: true });
+  setActivity('Starting the on-device model…');
+  const llm = await getLocalLLM();
+  const st = useEditor.getState();
+  setActivity('Thinking (on your device)…');
+  const out = await llm.complete({
+    system: `You are the design assistant in a presentation editor. Answer with a JSON plan.
+- New presentation: fill new_slides with 5 to 8 slides (layouts: ${LAYOUT_IDS.join(', ')}), set replace_all true if the design is empty or a new presentation is asked for, add a theme, and set animation to "rise".
+- Slides: short titles, body with 3-5 short bullet lines, an image_query of 2-4 English words for image layouts.
+- Editing: use text_edits with the element ids shown, delete_ids to remove elements, or theme to restyle. Change only what was asked.
+- Colours are hex like #0f172a. reply: one short sentence about what you did. Use the user's language.`,
+    prompt: `Design:\n${describeCompact(st.design, st.pageId)}\n\nRequest: ${text}`,
+    schema: LOCAL_PLAN,
+    maxTokens: 1500,
+  });
+  const plan = parseJsonLoose<LocalPlan>(out);
+  const run = async (label: string, fn: () => Promise<string>) => {
+    setActivity(`${label}…`);
+    try { await fn(); add({ kind: 'tool', text: label, ok: true }); } catch (e) { add({ kind: 'tool', text: `${label}: ${(e as Error).message}`, ok: false }); }
+  };
+  const theme = Object.fromEntries(Object.entries(plan.theme ?? {}).filter(([, v]) => typeof v === 'string' && v));
+  if (plan.new_slides?.length) {
+    const slides = plan.new_slides.filter((s) => s?.title).slice(0, 12).map((s) => ({ ...s, layout: LAYOUT_IDS.includes(s.layout) ? s.layout : 'titleContent' }));
+    const blank = st.design.pages.length === 1 && !st.design.pages[0].elements.length;
+    await run(`Creating ${count(slides, 'slide')}`, () => createSlides({ position: plan.replace_all || blank ? 'replace_all' : 'end', theme: { background: theme.background, accent: theme.accent, heading_font: theme.heading_font, body_font: theme.body_font }, slides }));
+  } else if (Object.keys(theme).length) {
+    await run('Applying a theme', () => setTheme(theme));
+  }
+  const edits = [...(plan.text_edits ?? []).filter((e) => e?.id && typeof e.text === 'string'), ...(plan.delete_ids ?? []).map((id) => ({ id, delete: true }))];
+  if (edits.length) await run(`Editing ${count(edits, 'item')}`, () => editElements({ edits: edits as EditIn[] }));
+  if (plan.animation && plan.animation !== 'none') await run(`Animating (${plan.animation})`, () => animate({ style: plan.animation }));
+  add({ kind: 'assistant', text: plan.reply?.trim() || 'Done.' });
 }
 
 // ─────────── conversation state & loop ───────────
@@ -572,7 +668,20 @@ export const useAgent = create<AgentState>()((set, get) => ({
     try {
       for (let step = 0; step < MAX_STEPS && !signal.aborted; step++) {
         set({ activity: step === 0 ? 'Thinking…' : 'Working…' });
-        const r = await AI.agent(messages, signal);
+        let r: Awaited<ReturnType<typeof AI.agent>>;
+        try {
+          r = await AI.agent(messages, signal);
+        } catch (e) {
+          // No cloud AI for this user right now: answer with the free on-device model instead.
+          if (!isUnavailable(e)) throw e;
+          if (step > 0) {
+            add({ kind: 'error', text: 'Free cloud AI ran out partway through. The changes so far are kept; ask again to continue with free on-device AI.' });
+            break;
+          }
+          messages.pop(); // Claude never saw this request; keep its conversation valid
+          await runLocal(text, add, (a) => set({ activity: a }));
+          break;
+        }
         // Claude's message goes back unchanged on the next request (it can contain thinking blocks).
         messages.push({ role: 'assistant', content: r.content as Anthropic.Beta.BetaContentBlockParam[] });
         set((s) => ({ messages: [...messages], costUsd: s.costUsd + (r.costUsd || 0) }));

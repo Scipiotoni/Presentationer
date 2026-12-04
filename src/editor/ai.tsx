@@ -2,7 +2,8 @@
 // spelling & grammar check, plus free on-device image upscaling.
 import { useEffect, useState } from 'react';
 import { create } from 'zustand';
-import { Sparkles, Wand2, Check, KeyRound, Languages, SpellCheck, Loader2, ExternalLink, Maximize2, Unplug } from 'lucide-react';
+import { Sparkles, Wand2, Check, KeyRound, Languages, SpellCheck, Loader2, ExternalLink, Maximize2, Unplug, Cpu } from 'lucide-react';
+import { useLocalAI, LOCAL_MODELS, webgpuSupported } from '../lib/localAI';
 import { AI, Uploads, type AIStatus } from '../api';
 import { Modal, Seg, Field, toast, MenuButton, Spinner } from '../ui/ui';
 import { useEditor } from '../store/editor';
@@ -14,6 +15,7 @@ import { applyLayout, BUILTIN_LAYOUTS, layoutCtx } from '../lib/layouts';
 import { newPage } from '../lib/defaults';
 import { upscaleImage, MAX_UPSCALE_SIDE } from '../lib/upscale';
 import { insertAsset } from './insert';
+import { aiWrite, aiRewrite, aiProofread } from './aiRoute';
 
 // ─────────── shared state ───────────
 interface AIUI {
@@ -43,16 +45,14 @@ async function needAI(): Promise<boolean> {
     toast('Log in to use AI features', 'error');
     return false;
   }
-  const s = useAI.getState().status ?? (await useAI.getState().load());
-  if (!s?.connected) {
-    useAI.setState({ settingsOpen: true });
-    return false;
-  }
+  // Everyone with an account can use AI: their own key, the site's free allowance, or on-device AI.
+  if (!useAI.getState().status) await useAI.getState().load();
   return true;
 }
 
-function afterCall(cached: boolean, what: string) {
-  toast(cached ? `${what} (cached — no credits used)` : what);
+interface CallInfo { cached?: boolean; local?: boolean }
+function afterCall(r: CallInfo, what: string) {
+  toast(r.local ? `${what} (free on-device AI)` : r.cached ? `${what} (cached — no credits used)` : what);
   useAI.getState().load();
 }
 
@@ -126,12 +126,14 @@ export function AISettingsDialog() {
   };
   const tierInfo = status?.tiers[status.tier];
   return (
-    <Modal title="Claude AI" onClose={close} icon={<Sparkles size={20} />}>
+    <Modal title="AI" onClose={close} icon={<Sparkles size={20} />}>
       {!status ? <Spinner /> : !status.connected ? (
         <div>
-          <p style={{ marginTop: 0, lineHeight: 1.5 }}>
-            Connect your Claude account with an <b>Anthropic API key</b> to use the AI assistant, Magic write, Rewrite, Translate and Spelling &amp; grammar fixes.
-            You pay Anthropic directly for what you use. With the default Economy model a typical request costs a tiny fraction of a cent.
+          <FreeAISection status={status} />
+          <details className="ai-own-key">
+            <summary><KeyRound size={14} /> Use your own Claude API key (optional)</summary>
+          <p style={{ lineHeight: 1.5 }}>
+            For the best results without daily limits, connect an <b>Anthropic API key</b>. You pay Anthropic directly for what you use; with the Economy model a typical request costs a tiny fraction of a cent.
           </p>
           <ol style={{ paddingLeft: 18, lineHeight: 1.6, marginTop: 0 }}>
             <li>Open <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noreferrer">platform.claude.com → API keys <ExternalLink size={12} /></a> and create a key.</li>
@@ -141,9 +143,10 @@ export function AISettingsDialog() {
           <div className="small muted" style={{ marginBottom: 10 }}>A Claude.ai chat subscription (Pro / Max) can't be used by other apps — API keys are billed separately, pay-as-you-go.</div>
           {error && <div className="error-box" style={{ marginBottom: 8 }}>{error}</div>}
           <div className="row">
-            <input className="input" type="password" placeholder="sk-ant-…" value={key} onChange={(e) => setKey(e.target.value)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') connect(); }} autoFocus />
+            <input className="input" type="password" placeholder="sk-ant-…" value={key} onChange={(e) => setKey(e.target.value)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') connect(); }} />
             <button className="btn primary" onClick={connect} disabled={busy || !key.trim()}>{busy ? <Loader2 size={15} className="spin" /> : <KeyRound size={15} />} Connect</button>
           </div>
+          </details>
         </div>
       ) : (
         <div>
@@ -180,6 +183,50 @@ export function AISettingsDialog() {
   );
 }
 
+const SHARED_REASON: Record<string, string> = {
+  none: "Free cloud AI isn't set up on this site, so AI runs on your device.",
+  down: 'Free cloud AI is unavailable right now, so AI runs on your device for the moment.',
+  month: "This month's free cloud AI allowance is used up, so AI runs on your device until next month.",
+  daily: "You used today's free cloud AI allowance, so AI runs on your device until tomorrow.",
+};
+
+/** How free AI works for users without their own key: the site's cloud allowance, then on-device AI. */
+function FreeAISection({ status }: { status: AIStatus }) {
+  const local = useLocalAI();
+  const [gpu, setGpu] = useState<boolean | null>(null);
+  useEffect(() => { webgpuSupported().then(setGpu); }, []);
+  const shared = status.shared;
+  return (
+    <div>
+      <p style={{ marginTop: 0, lineHeight: 1.5 }}>
+        AI is <b>free for everyone with an account</b>: the AI assistant, Magic write, Rewrite, Translate and Spelling &amp; grammar fixes.
+      </p>
+      <div className={`ai-mode-card${shared?.available ? ' on' : ''}`}>
+        <div className="row"><Sparkles size={15} /><b>Free cloud AI</b>{shared?.available && <span className="chip accent" style={{ marginLeft: 'auto' }}><Check size={12} /> In use</span>}</div>
+        {shared?.available ? (
+          <>
+            <div className="small muted">{shared.label}, paid for by this site with a daily allowance per person.</div>
+            <div className="ai-bar" style={{ margin: '8px 0 4px' }}><div style={{ width: `${shared.todayLeftPct}%` }} /></div>
+            <div className="small muted">{shared.todayLeftPct}% of today's allowance left</div>
+          </>
+        ) : <div className="small muted">{SHARED_REASON[shared?.reason ?? 'none'] ?? SHARED_REASON.none}</div>}
+      </div>
+      <div className={`ai-mode-card${!shared?.available ? ' on' : ''}`}>
+        <div className="row"><Cpu size={15} /><b>Free on-device AI</b>{!shared?.available && <span className="chip accent" style={{ marginLeft: 'auto' }}><Check size={12} /> In use</span>}</div>
+        <div className="small muted" style={{ lineHeight: 1.45 }}>
+          An open-source model that runs in your browser: private and unlimited, but slower and simpler. Downloads once; needs Chrome or Edge with WebGPU.
+          {gpu === false && <b style={{ color: 'var(--danger)' }}> This browser can't run it.</b>}
+        </div>
+        <Seg block value={local.model} onChange={(v) => local.setPrefs({ model: v })} options={LOCAL_MODELS.map((m) => ({ value: m.id, label: `${m.label.split(' · ')[0]} (${m.sizeGB} GB)`, title: m.label }))} />
+        <div className="small muted" style={{ marginTop: 4 }}>
+          {local.status === 'ready' ? 'Loaded and ready.' : local.status === 'loading' ? `Loading… ${Math.round(local.progress * 100)}%` : local.status === 'error' ? local.text : local.consent ? 'Allowed; loads the next time you use AI.' : 'Asks before downloading.'}
+          {local.consent && local.status !== 'loading' && <> · <a href="#" onClick={(e) => { e.preventDefault(); local.setPrefs({ consent: false }); }}>Ask again before downloading</a></>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ─────────── proofreading ───────────
 export function ProofreadDialog() {
   const scope = useAI((s) => s.proofread);
@@ -191,7 +238,7 @@ export function ProofreadDialog() {
     const st = useEditor.getState();
     const pages = scope === 'all' ? st.design.pages : [st.page()];
     const items = pages.flatMap(pageTexts);
-    AI.proofread(items)
+    aiProofread(items)
       .then((r) => {
         if (!alive) return;
         setState({ loading: false, fixes: r.fixes.map((f) => ({ ...f, on: true })) });
@@ -240,12 +287,11 @@ export function AITextTools({ els }: { els: DesignElement[] }) {
   const [busy, setBusy] = useState(false);
   const targets = els.filter((e) => elementText(e)?.trim());
   if (!targets.length) return null;
-  const run = async (label: string, fn: () => Promise<boolean>) => {
+  const run = async (label: string, fn: () => Promise<CallInfo>) => {
     if (busy || !(await needAI())) return;
     setBusy(true);
     try {
-      const cached = await fn();
-      afterCall(cached, label);
+      afterCall(await fn(), label);
     } catch (e) {
       toast((e as Error).message, 'error', 5000);
     } finally {
@@ -253,23 +299,24 @@ export function AITextTools({ els }: { els: DesignElement[] }) {
     }
   };
   const fix = () => run('Spelling checked', async () => {
-    const r = await AI.proofread(targets.map((e) => ({ id: e.id, text: elementText(e)! })));
+    const r = await aiProofread(targets.map((e) => ({ id: e.id, text: elementText(e)! })));
     r.fixes.forEach((f) => updateTextById(f.id, f.text));
     if (!r.fixes.length) toast('No mistakes found');
-    return r.cached;
+    return r;
   });
   const rewrite = (mode: string, language?: string) => run(language ? `Translated to ${language}` : 'Rewritten', async () => {
-    let cached = true;
+    const info: CallInfo = { cached: true };
     for (const e of targets) {
-      const r = await AI.rewrite(elementText(e)!, mode, language);
-      cached = cached && r.cached;
+      const r = await aiRewrite(elementText(e)!, mode, language);
+      info.cached = info.cached && r.cached;
+      info.local = info.local || r.local;
       updateTextById(e.id, r.text);
     }
-    return cached;
+    return info;
   });
   return (
     <div className="row wrap" style={{ gap: 4, margin: '8px 0 2px' }}>
-      <span className="small muted row" style={{ gap: 4, width: '100%' }}><Sparkles size={13} /> Claude AI {busy && <Loader2 size={13} className="spin" />}</span>
+      <span className="small muted row" style={{ gap: 4, width: '100%' }}><Sparkles size={13} /> AI {busy && <Loader2 size={13} className="spin" />}</span>
       <button className="btn sm" disabled={busy} onClick={fix} title="Fix spelling, grammar and punctuation"><SpellCheck size={13} /> Fix spelling</button>
       <MenuButton className="btn sm" items={[
         { label: 'Shorter', onClick: () => rewrite('shorter') },
@@ -304,10 +351,11 @@ export function MagicWrite() {
     setBusy(true);
     try {
       const context = pageTexts(useEditor.getState().page()).map((t) => t.text).join('\n').slice(0, 1500);
-      const r = await AI.write({ prompt, kind, tone, context });
+      const r = await aiWrite({ prompt, kind, tone, context });
       setResult(r);
       useAI.getState().load();
-      if (r.cached) toast('From cache — no credits used');
+      if (r.local) toast('Written with free on-device AI');
+      else if (r.cached) toast('From cache — no credits used');
     } catch (e) {
       toast((e as Error).message, 'error', 5000);
     } finally {

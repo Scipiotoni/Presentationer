@@ -635,3 +635,13 @@ body.resizing-row, body.resizing-row * { cursor: row-resize !important; user-sel
 .ai-msg.tool.bad svg, .ai-msg.error svg { color: var(--warn); }
 .ai-msg.error { font-size: 12px; color: var(--warn); }
 .ai-msg.activity { font-size: 12px; color: var(--accent); }
+.assistant-mode { display: flex; align-items: center; gap: 6px; margin: 0 12px 8px; padding: 6px 8px; border-radius: 9px; background: var(--accent-soft); font-size: 11.5px; line-height: 1.35; color: var(--text-2); }
+.assistant-mode svg { color: var(--accent); flex: none; }
+.assistant-mode span { flex: 1; min-width: 0; }
+.local-ai-progress { position: fixed; right: 16px; bottom: 16px; z-index: 1200; width: 320px; display: flex; gap: 10px; align-items: flex-start; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); padding: 10px 12px; }
+.local-ai-progress .ai-bar { margin: 6px 0 4px; }
+.ai-mode-card { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; display: flex; flex-direction: column; gap: 6px; }
+.ai-mode-card.on { border-color: var(--accent); background: var(--accent-soft); }
+.ai-mode-card .row { gap: 6px; }
+.ai-own-key { margin-top: 6px; }
+.ai-own-key summary { cursor: pointer; font-weight: 600; font-size: 13px; display: flex; align-items: center; gap: 6px; padding: 6px 0; }
